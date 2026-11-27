@@ -79,6 +79,16 @@ O sistema já tem tema próprio, e as telas novas seguem ele (não o padrão #00
   - O motor não publica no Instagram.
   - Testado em 16/11/2026: caminho inteiro de um cartão num Postgres local (PGlite) e o quadro com dados de exemplo no navegador (desktop e celular).
 
+- **Radar IA alimenta o quadro dos salvos** (`sql/52_radar_para_salvos.sql`, `salvos.html`), 27/11/2026. **Falta rodar o `sql/52` no Supabase.**
+  - Pedido dela: novidade de IA precisa sair rápido, então o que ela marca no Radar entra sozinho no fluxo de produção.
+  - Estrela, Testei ou Vou postar no Radar: o gatilho `trg_radar_encaminhar` (em `radar_items`) chama `radar_encaminhar()` e cria na hora um cartão em Novas ideias, com `origin` = `radar` e `radar_id`. O motor escreve os esboços e segue o caminho de sempre.
+  - Virou produto: vira tarefa no kanban, no projeto "Ideias de produto" (criado pelo próprio gatilho se não existir). O item guarda a tarefa em `radar_items.task_id`, para não duplicar.
+  - Descartado nunca entra; se o cartão ainda estiver em Novas ideias, vai para Não fazer. Postado e o resumo do dia não entram.
+  - Campos do Radar no cartão: `structure` = o que é, `why_it_works` = por que importa, `take` = teste isso, `idea_hook` = ideia de post. A tela troca os rótulos quando o cartão é do Radar, mostra o selo "Radar IA", tem o filtro "Só Radar IA" e põe esses cartões no topo da coluna. Sem link, o `source_url` fica `radar:<id>` e a tela não mostra link.
+  - `salvos_queue` passou a devolver os cartões do Radar primeiro. Tarefa agendada nova `motor-radar-ia` (segunda a sexta, 14h) roda `sistema.py fila --radar` e trata só eles, conferindo a fonte antes de escrever.
+  - Nenhum token novo: tudo acontece dentro do banco. `radar_encaminhar` fica fechada para o navegador.
+  - Testado em 27/11/2026: 17 conferências num Postgres local (PGlite) com os arquivos reais 19, 48, 50 e 52; a tela com dados de exemplo no navegador (desktop e celular).
+
 ## LGPD
 Salvos (`salvos_ideias`): só dado público de post (link, @ do criador, curtidas, comentários), a transcrição e a análise, para uso interno como referência. Nenhum dado de cliente ou contato. O vídeo baixado para análise é apagado em seguida.
 Vendas do Clube (`clube_vendas`): guardamos nome, e-mail e telefone para liberar o acesso e falar com a assinante (execução do contrato), e valor, forma de pagamento, parcelas e data para o controle financeiro. Vêm do checkout do Asaas, onde a própria compradora informou. Não guardamos CPF, endereço, dado de cartão nem o corpo do aviso do Asaas; `asaas_eventos` só tem códigos. Acesso só de admin (RLS). Com o `sql/44`, o mesmo nome, e-mail e telefone vão também para o contato do CRM, com a mesma finalidade (nenhum dado novo). Para atender um pedido de exclusão: apagar a linha de `clube_vendas`, a novidade, a tarefa e o contato do CRM ligados a ela.
@@ -94,7 +104,8 @@ A janela do ganho só leva ao portal o necessário para o acesso: nome, e-mail (
 - Valores, passos e listas ficam em Configurações, não no código. Etapas dos pipelines continuam no código, porque o sistema depende delas (ganho, perda).
 
 ## Pendências
-- **Quadro dos salvos:** 1) rodar `sql/50_salvos_motor_de_conteudo.sql`. 2) Acompanhar as primeiras rodadas do motor e calibrar texto e arte. 3) Segunda etapa, se ela quiser: ligar um agendador de postagem.
+- **Radar IA no quadro:** rodar `sql/52_radar_para_salvos.sql` no Supabase (o que já estava marcado no Radar entra de uma vez) e conferir a primeira rodada das 14h.
+- **Quadro dos salvos:** 1) `sql/48` e `sql/50` já rodaram (o motor entregou textos em 27/11/2026). 2) Acompanhar as primeiras rodadas do motor e calibrar texto e arte. 3) Segunda etapa, se ela quiser: ligar um agendador de postagem.
 - **Salvos (colocar no ar):** 1) rodar `sql/48_salvos_ideias.sql` e colar o token no `.env` da skill (modelo em `.env.example`, com a chave pública do Supabase). 2) Rodar `sql/49_marketing_salvos_banco_de_ideias.sql` (tarefas no kanban). 3) Primeira varredura acompanhada: nas duas primeiras, mostrar a lista antes de tirar os salvamentos. 4) Auditoria do acumulado quando chegar o arquivo exportado do Instagram.
 - **Asaas (colocar no ar):** 1) feito em 11/11/2026: código no ar (commit `0b3a578`), telas e funções antigas conferidas depois do `package.json`; o endpoint responde "Serviço indisponível" até as variáveis existirem na Vercel. 2) Rodar `sql/43` no Supabase e colar o token em `CLUBE_INGEST_TOKEN` na Vercel. 3) No Asaas: gerar a chave de API (`ASAAS_API_KEY`), criar o webhook com os 4 eventos e o token (`ASAAS_WEBHOOK_TOKEN`), publicar de novo na Vercel. 4) `node scripts/asaas-links.mjs` para pegar os códigos dos links e rodar o INSERT em `clube_links_asaas`; `node scripts/asaas-links.mjs obrigada` para o redirecionamento. 5) Teste de R$ 5 e reenvio do mesmo evento pelos Logs de Webhooks.
 - Levar à mão os negócios de IA do funil antigo para o pipeline de IA.
