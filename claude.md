@@ -88,6 +88,7 @@ O sistema já tem tema próprio, e as telas novas seguem ele (não o padrão #00
   - `salvos_queue` passou a devolver os cartões do Radar primeiro. Tarefa agendada nova `motor-radar-ia` (segunda a sexta, 14h) roda `sistema.py fila --radar` e trata só eles, conferindo a fonte antes de escrever.
   - Nenhum token novo: tudo acontece dentro do banco. `radar_encaminhar` fica fechada para o navegador.
   - Testado em 27/11/2026: 17 conferências num Postgres local (PGlite) com os arquivos reais 19, 48, 50 e 52; a tela com dados de exemplo no navegador (desktop e celular).
+  - **Rodado em 27/11/2026: entraram 96 cartões do Radar.** Isso mostrou um erro na ordem do sql/52 (os esboços do Radar passavam na frente dos textos já pedidos). Corrigido no `sql/53_fila_do_motor_ordem.sql`: primeiro ajustes, textos e arte; depois esboços; em cada grupo o Radar na frente, o mais recente antes. Limite de 10 esboços por rodada nas instruções do motor. **Falta rodar o `sql/53`.**
 
 ## LGPD
 Salvos (`salvos_ideias`): só dado público de post (link, @ do criador, curtidas, comentários), a transcrição e a análise, para uso interno como referência. Nenhum dado de cliente ou contato. O vídeo baixado para análise é apagado em seguida.
@@ -104,7 +105,7 @@ A janela do ganho só leva ao portal o necessário para o acesso: nome, e-mail (
 - Valores, passos e listas ficam em Configurações, não no código. Etapas dos pipelines continuam no código, porque o sistema depende delas (ganho, perda).
 
 ## Pendências
-- **Radar IA no quadro:** rodar `sql/52_radar_para_salvos.sql` no Supabase (o que já estava marcado no Radar entra de uma vez) e conferir a primeira rodada das 14h.
+- **Radar IA no quadro:** `sql/52` rodado em 27/11/2026. Falta rodar o `sql/53_fila_do_motor_ordem.sql` antes da rodada de segunda. Em aberto com ela: estrela em item da categoria Produto ir para o kanban (19 cartões assim) e tirar das Novas ideias o que tem mais de 30 dias.
 - **Quadro dos salvos:** 1) `sql/48` e `sql/50` já rodaram (o motor entregou textos em 27/11/2026). 2) Acompanhar as primeiras rodadas do motor e calibrar texto e arte. 3) Segunda etapa, se ela quiser: ligar um agendador de postagem.
 - **Salvos (colocar no ar):** 1) rodar `sql/48_salvos_ideias.sql` e colar o token no `.env` da skill (modelo em `.env.example`, com a chave pública do Supabase). 2) Rodar `sql/49_marketing_salvos_banco_de_ideias.sql` (tarefas no kanban). 3) Primeira varredura acompanhada: nas duas primeiras, mostrar a lista antes de tirar os salvamentos. 4) Auditoria do acumulado quando chegar o arquivo exportado do Instagram.
 - **Asaas (colocar no ar):** 1) feito em 11/11/2026: código no ar (commit `0b3a578`), telas e funções antigas conferidas depois do `package.json`; o endpoint responde "Serviço indisponível" até as variáveis existirem na Vercel. 2) Rodar `sql/43` no Supabase e colar o token em `CLUBE_INGEST_TOKEN` na Vercel. 3) No Asaas: gerar a chave de API (`ASAAS_API_KEY`), criar o webhook com os 4 eventos e o token (`ASAAS_WEBHOOK_TOKEN`), publicar de novo na Vercel. 4) `node scripts/asaas-links.mjs` para pegar os códigos dos links e rodar o INSERT em `clube_links_asaas`; `node scripts/asaas-links.mjs obrigada` para o redirecionamento. 5) Teste de R$ 5 e reenvio do mesmo evento pelos Logs de Webhooks.
