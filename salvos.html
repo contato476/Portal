@@ -272,6 +272,13 @@ const STATUS = [
   {id:'descartado', label:'Não vou fazer'},
 ];
 const POR_PAGINA = 20;
+// Cartões que vieram do Radar IA (sql/52): a "referência" é uma notícia, não um post.
+const ehRadar = i => i.origin === 'radar';
+// Item do Radar sem link fica com "radar:<id>": não há o que abrir.
+const temLink = i => /^https:\/\//.test(i.source_url || '');
+const ROTULO_LINK = i => ehRadar(i) ? 'Abrir a fonte da novidade' : 'Abrir o post original';
+const SELO_RADAR = '<span class="badge bg-purple" title="Veio do Radar IA">Radar IA</span>';
+let soRadar = false;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 let items = [];
@@ -318,8 +325,10 @@ function renderStats(){
 
 function renderChips(){
   document.getElementById('fmt-chips').innerHTML = Object.keys(FORMATOS).map(f=>
-    `<button type="button" class="sv-chip" aria-pressed="${fmtFilter.has(f)}" onclick="toggleFmt('${f}')">${FORMATOS[f]}</button>`).join('');
+    `<button type="button" class="sv-chip" aria-pressed="${fmtFilter.has(f)}" onclick="toggleFmt('${f}')">${FORMATOS[f]}</button>`).join('')
+    + `<button type="button" class="sv-chip" aria-pressed="${soRadar}" onclick="toggleRadar()" title="Mostrar só o que veio do Radar IA">Só Radar IA</button>`;
 }
+function toggleRadar(){ soRadar = !soRadar; renderChips(); resetPagina(); }
 function toggleFmt(f){ fmtFilter.has(f) ? fmtFilter.delete(f) : fmtFilter.add(f); renderChips(); resetPagina(); }
 function resetPagina(){ pagina = 1; render(); }
 
@@ -360,6 +369,7 @@ function filtered(){
     if(tab==='favoritos'){ if(!i.favorite) return false; }
     else if(tab!=='tudo' && i.status!==tab) return false;
     if(fmtFilter.size && !fmtFilter.has(i.idea_format)) return false;
+    if(soRadar && !ehRadar(i)) return false;
     if(iv && (i.captured_date < iv[0] || i.captured_date > iv[1])) return false;
     if(q && ![i.idea_title,i.idea_hook,i.idea_outline,i.creator,i.hook_spoken,i.hook_visual,i.why_it_works,i.notes,i.source_url]
       .some(s=>(s||'').toLowerCase().includes(q))) return false;
@@ -407,6 +417,7 @@ function card(i){
 
   return `<article class="sv-card st-${i.status}" id="sv-${i.id}">
     <div class="sv-hd">
+      ${ehRadar(i) ? SELO_RADAR : ''}
       ${pendente ? '<span class="badge bg-amber">Aguardando análise</span>' : ''}
       ${i.idea_format ? `<span class="badge bg-green">${FORMATOS[i.idea_format]||escapeHtml(i.idea_format)}</span>` : ''}
       ${i.hook_type ? `<span class="badge bg-blue">${GANCHOS[i.hook_type]||escapeHtml(i.hook_type)}</span>` : ''}
@@ -425,21 +436,21 @@ function card(i){
     ${box('out','Desenvolvimento', i.idea_outline, 'idea_outline')}
 
     ${temRef ? `<details class="sv-ref">
-      <summary>Ver a referência original${numeros?` (${numeros})`:''}</summary>
+      <summary>${ehRadar(i) ? 'Ver a novidade do Radar' : 'Ver a referência original'}${numeros?` (${numeros})`:''}</summary>
       <div class="sv-grid">
         ${item('Gancho falado', i.hook_spoken)}
         ${item('Gancho visual', i.hook_visual)}
-        ${item('Estrutura', i.structure, true)}
+        ${item(ehRadar(i) ? 'O que é' : 'Estrutura', i.structure, true)}
         ${item('Convite final', i.cta)}
-        ${item('Por que funciona', i.why_it_works)}
-        ${item('O que levar', i.take)}
+        ${item(ehRadar(i) ? 'Por que importa' : 'Por que funciona', i.why_it_works)}
+        ${item(ehRadar(i) ? 'Teste isso' : 'O que levar', i.take)}
         ${item('O que não levar', i.avoid)}
         ${i.transcript?`<div class="sv-item full"><b>Transcrição (uso interno)</b><div class="sv-trans">${escapeHtml(i.transcript)}</div></div>`:''}
       </div>
     </details>` : ''}
 
     <div class="sv-ft">
-      <a class="sv-src" href="${escapeHtml(i.source_url)}" target="_blank" rel="noopener noreferrer">Abrir o post original</a>
+      ${temLink(i) ? `<a class="sv-src" href="${escapeHtml(i.source_url)}" target="_blank" rel="noopener noreferrer">${ROTULO_LINK(i)}</a>` : ''}
       ${STATUS.map(s=>`<button type="button" class="sv-st" aria-pressed="${i.status===s.id}" onclick="setStatus('${i.id}','${s.id}')">${s.label}</button>`).join('')}
       ${!pendente && temQuadro() ? `<button type="button" class="sv-st" onclick="abrirCartao('${i.id}')">Abrir cartão</button>` : ''}
       ${!pendente ? `<button type="button" class="sv-st" onclick="abrirEdicao('${i.id}')">Editar</button>` : ''}
@@ -488,7 +499,8 @@ function doQuadro(){
   return items.filter(i=>{
     if(i.status==='fora_do_foco') return false;
     if(fmtFilter.size && !fmtFilter.has(i.chosen_format || i.idea_format)) return false;
-    if(iv && (i.captured_date < iv[0] || i.captured_date > iv[1])) return false;
+    if(soRadar && !ehRadar(i)) return false;
+    if(iv &&(i.captured_date < iv[0] || i.captured_date > iv[1])) return false;
     if(q && ![i.idea_title,i.idea_hook,i.creator,i.final_text,i.notes,i.source_url].some(s=>(s||'').toLowerCase().includes(q))) return false;
     return true;
   });
@@ -509,12 +521,12 @@ function renderBoard(){
   const list = doQuadro();
   document.getElementById('sv-board').innerHTML = ETAPAS.map(e=>{
     const col = list.filter(i=>i.stage===e.id)
-      .sort((a,b)=> (b.favorite-a.favorite) || ((b.fit||0)-(a.fit||0)) || (a.captured_date<b.captured_date?1:-1));
+      .sort((a,b)=> (ehRadar(b)-ehRadar(a)) || (b.favorite-a.favorite) || ((b.fit||0)-(a.fit||0)) || (a.captured_date<b.captured_date?1:-1));
     return `<section class="kb-col" aria-label="${e.label}">
       <div class="kb-hd"><span class="kb-dot" style="background:${e.cor}"></span><span class="kb-title">${e.label}</span><span class="kb-sum">${col.length}</span></div>
       ${e.dica?`<div class="kb-hint">${e.dica}</div>`:''}
       <div class="kb-body" data-etapa="${e.id}" ondragover="soltarSobre(event)" ondragleave="this.classList.remove('dragover')" ondrop="soltar(event,'${e.id}')">
-        ${col.length ? col.map(miniCard).join('') : `<div class="kb-empty">${e.id==='ideia' ? 'Nenhuma ideia nova. A varredura roda na segunda de manhã.' : 'Nada aqui.'}</div>`}
+        ${col.length ? col.map(miniCard).join('') : `<div class="kb-empty">${e.id==='ideia' ? 'Nenhuma ideia nova. A varredura roda na segunda de manhã, e o que você marca no Radar IA aparece aqui na hora.' : 'Nada aqui.'}</div>`}
       </div>
     </section>`;
   }).join('');
@@ -525,6 +537,7 @@ function miniCard(i){
   const s = sinal(i);
   return `<button type="button" class="kb-card" draggable="${i.analyzed_at?'true':'false'}" ondragstart="dragId='${i.id}'" onclick="abrirCartao('${i.id}')" aria-label="Abrir: ${escapeHtml(i.idea_title||'link aguardando análise')}">
     <span class="kc-tags">
+      ${ehRadar(i)?SELO_RADAR:''}
       ${fmt?`<span class="badge ${i.chosen_format?'bg-green':'bg-gray'}">${FORMATOS[fmt]||escapeHtml(fmt)}</span>`:''}
       ${i.destino?`<span class="badge bg-blue">${i.destino==='extra'?'Extra':'Mês seguinte'}</span>`:''}
       ${i.favorite?'<span class="kc-star" title="Favorita">★</span>':''}
@@ -651,7 +664,8 @@ function desenharCartao(){
       ${fmt?`<span class="badge bg-green">${FORMATOS[fmt]}</span>`:''}
       ${i.destino?`<span class="badge bg-blue">${DESTINOS[i.destino]}</span>`:''}
       ${i.fit?`<span class="sv-fit" title="Aderência ao seu posicionamento: ${i.fit} de 5">${'★'.repeat(i.fit)}${'☆'.repeat(5-i.fit)}</span>`:''}
-      <span class="sv-meta">${i.creator?esc(i.creator)+' · ':''}<a class="sv-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">post original</a></span>
+      ${ehRadar(i)?SELO_RADAR:''}
+      <span class="sv-meta">${i.creator?esc(i.creator):''}${temLink(i)?`${i.creator?' · ':''}<a class="sv-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">${ehRadar(i)?'fonte':'post original'}</a>`:''}</span>
       <button type="button" class="sv-fav" aria-pressed="${!!i.favorite}" aria-label="${i.favorite?'Tirar dos favoritos':'Favoritar'}" onclick="toggleFav('${i.id}').then(desenharCartao)">${ICO_ESTRELA}</button>
     </div>
     <div class="dt-title" id="dt-title">${esc(i.idea_title || 'Link aguardando análise')}</div>
@@ -659,12 +673,13 @@ function desenharCartao(){
     ${i.idea_hook?`<div class="sv-box hook"><b>Gancho</b>${esc(i.idea_hook)}</div>`:''}
     ${corpo}
     <div class="dt-actions">${acoes}</div>
-    <details class="sv-ref"><summary>Referência original e histórico</summary>
+    <details class="sv-ref"><summary>${ehRadar(i)?'A novidade do Radar e histórico':'Referência original e histórico'}</summary>
       <div class="sv-grid">
+        ${ehRadar(i)&&i.structure?`<div class="sv-item full"><b>O que é</b>${esc(i.structure)}</div>`:''}
         ${i.hook_spoken?`<div class="sv-item"><b>Gancho falado</b>${esc(i.hook_spoken)}</div>`:''}
         ${i.hook_visual?`<div class="sv-item"><b>Gancho visual</b>${esc(i.hook_visual)}</div>`:''}
-        ${i.why_it_works?`<div class="sv-item"><b>Por que funciona</b>${esc(i.why_it_works)}</div>`:''}
-        ${i.take?`<div class="sv-item"><b>O que levar</b>${esc(i.take)}</div>`:''}
+        ${i.why_it_works?`<div class="sv-item"><b>${ehRadar(i)?'Por que importa':'Por que funciona'}</b>${esc(i.why_it_works)}</div>`:''}
+        ${i.take?`<div class="sv-item"><b>${ehRadar(i)?'Teste isso':'O que levar'}</b>${esc(i.take)}</div>`:''}
         ${i.avoid?`<div class="sv-item full"><b>O que não levar</b>${esc(i.avoid)}</div>`:''}
         ${hist?`<div class="sv-item full"><b>Histórico</b><div class="dt-log">${hist}</div></div>`:''}
       </div>
