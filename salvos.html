@@ -93,6 +93,9 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
   .sv-grid{grid-template-columns:1fr}
   .sv-src{width:100%;margin-right:0}
   .sv-st,.sv-chip{min-height:44px;padding:10px 14px}
+  .dt-actions .btn,.sv-fav{min-height:44px}
+  .sv-fav{min-width:44px}
+  .sv-copy{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
   .sv-meta{margin-left:0;width:100%}
 }
 </style>
@@ -277,7 +280,8 @@ const ehRadar = i => i.origin === 'radar';
 // Item do Radar sem link fica com "radar:<id>": não há o que abrir.
 const temLink = i => /^https:\/\//.test(i.source_url || '');
 const ROTULO_LINK = i => ehRadar(i) ? 'Abrir a fonte da novidade' : 'Abrir o post original';
-const SELO_RADAR = '<span class="badge bg-purple" title="Veio do Radar IA">Radar IA</span>';
+const ehReels = i => i.chosen_format === 'reels';
+const SELO_RADAR ='<span class="badge bg-purple" title="Veio do Radar IA">Radar IA</span>';
 let soRadar = false;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
@@ -468,8 +472,9 @@ const ETAPAS = [
   {id:'ideia',         label:'Novas ideias',       cor:'#8B949E', dica:'Abra o cartão, escolha o formato e mande para Quero fazer.'},
   {id:'quero_fazer',   label:'Quero fazer',        cor:'#2188FF', dica:'O motor escreve o texto na próxima rodada.'},
   {id:'texto_aprovar', label:'Texto para aprovar', cor:'#E3B341', dica:'Leia, aprove ou peça ajuste.'},
-  {id:'arte_aprovar',  label:'Arte para aprovar',  cor:'#A78BFA', dica:'Só carrossel. Aprove ou peça ajuste.'},
-  {id:'pronto',        label:'Pronto',             cor:'#22A060', dica:'Para postar, ou para gravar no Reels.'},
+  {id:'gravar',        label:'Para gravar',        cor:'#F0883E', dica:'Só Reels. Grave, suba os vídeos na pasta "bruto" e clique em Já gravei.'},
+  {id:'arte_aprovar',  label:'Arte ou vídeo para aprovar', cor:'#A78BFA', dica:'Carrossel: a arte. Reels: o vídeo editado. Aprove ou peça ajuste.'},
+  {id:'pronto',        label:'Pronto',             cor:'#22A060', dica:'Pronto para postar.'},
   {id:'postado',       label:'Postado',            cor:'#4ADE80', dica:''},
   {id:'nao_fazer',     label:'Não vou fazer',      cor:'#6E7681', dica:'Guardado, fora do caminho.'},
 ];
@@ -512,6 +517,8 @@ function sinal(i){
   if(i.adjust_request) return ['Ajuste pedido, com o motor', ''];
   if(i.stage==='quero_fazer') return ['Na fila do motor', ''];
   if(i.stage==='texto_aprovar') return ['Esperando a sua aprovação', 'ok'];
+  if(i.stage==='gravar') return i.pasta ? ['Esperando a sua gravação', 'ok'] : ['Pasta a caminho', ''];
+  if(i.stage==='arte_aprovar' && ehReels(i)) return i.art_path ? ['Esperando a sua aprovação', 'ok'] : ['Vídeo em edição', ''];
   if(i.stage==='arte_aprovar') return (i.art_url || i.art_path) ? ['Esperando a sua aprovação', 'ok'] : ['Arte em produção', ''];
   if(i.stage==='ideia' && !(i.sketch_reels && i.sketch_carrossel)) return ['Esboços a caminho', ''];
   return null;
@@ -560,16 +567,22 @@ function podeMover(i, para){
     return (i.chosen_format && i.destino) ? true : 'escolher';
   }
   if(para==='texto_aprovar') return 'Quem traz o cartão para esta coluna é o motor, quando o texto fica pronto.';
+  if(para==='gravar'){
+    if(!ehReels(i)) return 'Para gravar é só de Reels.';
+    if(de==='texto_aprovar') return i.adjust_request ? 'Há um ajuste pedido neste roteiro. Espere a nova versão.' : true;
+    if(de==='pronto') return i.art_path ? 'Este Reels já tem vídeo editado.' : true;
+    return 'Para gravar vem depois do roteiro aprovado.';
+  }
   if(para==='arte_aprovar'){
+    if(ehReels(i)) return de==='gravar' || 'O vídeo vem depois de Para gravar: grave e clique em Já gravei.';
     if(de!=='texto_aprovar') return 'A arte vem depois do texto aprovado.';
-    if(i.chosen_format!=='carrossel') return 'Reels não tem etapa de arte: aprove o texto e ele vai para Pronto.';
     return i.adjust_request ? 'Há um ajuste pedido neste texto. Espere a nova versão.' : true;
   }
   if(para==='pronto'){
     if(de==='postado') return true;
     if(i.adjust_request) return 'Há um ajuste pedido. Espere a nova versão.';
-    if(de==='texto_aprovar') return i.chosen_format==='reels' ? true : 'Carrossel passa pela arte antes de ficar pronto.';
-    if(de==='arte_aprovar') return (i.art_url || i.art_path) ? true : 'A arte ainda está em produção.';
+    if(de==='texto_aprovar' || de==='gravar') return ehReels(i) ? true : 'Carrossel passa pela arte antes de ficar pronto.';
+    if(de==='arte_aprovar') return i.art_path || (!ehReels(i) && i.art_url) ? true : (ehReels(i) ? 'O vídeo ainda está em edição.' : 'A arte ainda está em produção.');
     return 'Para ficar pronto, o cartão precisa de texto aprovado.';
   }
   if(para==='postado') return de==='pronto' || 'Só o que está em Pronto pode ser marcado como postado.';
@@ -639,8 +652,32 @@ function desenharCartao(){
   }
   else if(i.stage==='texto_aprovar'){
     corpo = texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption') + (pedido || ajuste);
-    acoes = i.adjust_request ? '' : `<button class="btn btn-primary" onclick="moverPara('${i.id}','${fmt==='carrossel'?'arte_aprovar':'pronto'}')">${fmt==='carrossel'?'Aprovar o texto e pedir a arte':'Aprovar o roteiro'}</button>
-      <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>`;
+    acoes = i.adjust_request ? '' : fmt==='carrossel'
+      ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','arte_aprovar')">Aprovar o texto e pedir a arte</button>
+         <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>`
+      : `<button class="btn btn-primary" onclick="moverPara('${i.id}','gravar')">Aprovar o roteiro e gravar</button>
+         <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>
+         <button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Aprovar sem edição do motor</button>`;
+  }
+  else if(i.stage==='gravar'){
+    corpo = (i.pasta
+        ? `<div class="dt-sec">Onde subir os vídeos</div>
+           <div class="dt-sk"><b>Pasta da peça no Drive</b>${esc(i.pasta)}\\bruto <button type="button" class="sv-copy" onclick="copyText('${i.id}','pasta')">copiar</button>
+           <div style="margin-top:8px;color:var(--text2)">Grave na vertical e suba pelo app do Google Drive. Pode mandar mais de um take de cada parte: o motor escolhe o melhor. Depois clique em "Já gravei".</div></div>`
+        : `<div class="note-box">O motor cria a pasta da peça no Drive na próxima rodada e o caminho aparece aqui.</div>`)
+      + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
+    acoes = `<button class="btn btn-primary" ${i.pasta?'':'disabled'} onclick="moverPara('${i.id}','arte_aprovar')">Já gravei, pode editar</button>
+      <button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Vou editar eu mesma</button>`;
+  }
+  else if(i.stage==='arte_aprovar' && fmt==='reels'){
+    corpo = (i.art_path
+        ? `<div class="dt-sec">Vídeo editado</div><div class="dt-sk"><b>Arquivo</b>${esc(i.art_path)} <button type="button" class="sv-copy" onclick="copyText('${i.id}','art_path')">copiar</button>
+           ${i.pasta?`<div style="margin-top:6px;color:var(--text2)">As opções de capa estão em ${esc(i.pasta)}\\final</div>`:''}</div>`
+        : `<div class="dt-sec">Vídeo</div><div class="note-box">Vídeo em edição. O motor edita na próxima rodada e deixa o arquivo na pasta "final".</div>`)
+      + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption')
+      + (pedido || (i.art_path ? ajuste.replace('Ex.: encurtar a abertura, trocar o exemplo por um de arquitetura.', 'Ex.: tirar a parte do exemplo, legenda menor, usar o segundo take da abertura.') : ''));
+    acoes = (i.art_path && !i.adjust_request) ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','pronto')">Aprovar o vídeo</button>
+      <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>` : '';
   }
   else if(i.stage==='arte_aprovar'){
     const temArte = i.art_url || i.art_path;
@@ -651,9 +688,10 @@ function desenharCartao(){
       <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>` : '';
   }
   else {  // pronto ou postado
-    corpo = ((i.art_url||i.art_path) ? arte('Arte') : '') + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
+    corpo = ((i.art_url||i.art_path) ? arte(fmt==='reels' ? 'Vídeo editado' : 'Arte') : '') + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
     acoes = i.stage==='pronto'
-      ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','postado')">Marcar como postado</button>`
+      ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','postado')">Marcar como postado</button>
+         ${fmt==='reels' && !i.art_path ? `<button class="btn btn-ghost" onclick="moverPara('${i.id}','gravar')">Quero que o motor edite o vídeo</button>` : ''}`
       : `<button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')">Voltar para Pronto</button>`;
   }
 
