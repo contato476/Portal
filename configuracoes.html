@@ -31,6 +31,13 @@
 .cf-hist b{color:var(--text);font-weight:500}
 .cf-color{width:44px;height:40px;padding:3px;border-radius:8px;border:1px solid var(--border);background:var(--dark3);cursor:pointer}
 .cf-hint{font-size:11.5px;color:var(--text3);margin-top:5px;line-height:1.45}
+.cf-perfil{padding:16px 18px;font-size:13px;line-height:1.65;color:var(--text2);white-space:pre-wrap;max-height:460px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+.cf-sug{font-size:13.5px;color:var(--text);line-height:1.5;font-weight:400}
+.cf-txtbtn{min-height:34px;padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:var(--dark3);color:var(--text2);font-family:inherit;font-size:12px;cursor:pointer}
+.cf-txtbtn:hover{color:var(--text);border-color:var(--border2)}
+.cf-txtbtn.sim{border-color:var(--green);color:#4ADE80;background:rgba(26,122,74,.15)}
+.cf-txtbtn:focus-visible{outline:2px solid var(--green2);outline-offset:2px}
+@media(max-width:640px){.cf-txtbtn{min-height:44px}}
 @media(max-width:900px){.cf-grid{grid-template-columns:1fr}}
 @media(max-width:640px){.cf-row{flex-wrap:wrap}.cf-acts{width:100%;justify-content:flex-end}}
 </style>
@@ -67,7 +74,22 @@
         <div class="dtab" data-tab="jornada" role="tab" tabindex="0" onclick="switchTab('jornada')" onkeydown="if(event.key==='Enter')switchTab('jornada')">Jornada pós-venda</div>
         <div class="dtab" data-tab="listas" role="tab" tabindex="0" onclick="switchTab('listas')" onkeydown="if(event.key==='Enter')switchTab('listas')">Listas do CRM</div>
         <div class="dtab" data-tab="financeiro" role="tab" tabindex="0" onclick="switchTab('financeiro')" onkeydown="if(event.key==='Enter')switchTab('financeiro')">Categorias do financeiro</div>
+        <div class="dtab" data-tab="perfil" role="tab" tabindex="0" onclick="switchTab('perfil')" onkeydown="if(event.key==='Enter')switchTab('perfil')">Perfil do negócio</div>
         <div class="dtab" data-tab="historico" role="tab" tabindex="0" onclick="switchTab('historico')" onkeydown="if(event.key==='Enter')switchTab('historico')">Histórico</div>
+      </div>
+
+      <!-- PERFIL DO NEGÓCIO -->
+      <div class="dtab-view" id="tab-perfil">
+        <p class="cf-intro">O que o Claude sabe sobre a sua empresa e o seu jeito de falar. Toda sexta ele lê as suas falas nas reuniões e propõe ajustes. Nada entra no perfil sem a sua aprovação, e você pode reescrever a frase antes de aprovar.</p>
+        <div class="cf-chips" id="perfil-chips"></div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-hd"><div class="card-title" id="perfil-titulo">Sugestões</div></div>
+          <div id="lista-perfil"><div class="loading">Carregando...</div></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><div class="card-title">Perfil em vigor</div><span class="cf-sub" id="perfil-data" style="margin-left:auto"></span></div>
+          <div id="perfil-atual" class="cf-perfil"><div class="loading">Carregando...</div></div>
+        </div>
       </div>
 
       <!-- PRODUTOS -->
@@ -128,6 +150,22 @@
     </div>
   </div>
 </div>
+</div>
+
+<!-- MODAL: SUGESTÃO DE PERFIL -->
+<div class="overlay" id="modal-sugestao">
+  <div class="modal" style="width:540px" role="dialog" aria-modal="true" aria-labelledby="sg-titulo">
+    <div class="modal-title" id="sg-titulo">Editar sugestão</div>
+    <div class="form-group">
+      <label class="form-label" for="sg-texto">Como a frase deve ficar no perfil *</label>
+      <textarea class="form-input" id="sg-texto" rows="4" maxlength="1000" oninput="document.getElementById('err-sg-texto').textContent=''"></textarea>
+      <div class="cf-hint" id="err-sg-texto" role="alert" style="color:var(--red)"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-sugestao')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarSugestao()">Salvar</button>
+    </div>
+  </div>
 </div>
 
 <!-- MODAL: PRODUTO -->
@@ -234,6 +272,87 @@ function switchTab(name){
   document.querySelectorAll('.dtab').forEach(t=>t.classList.toggle('active', t.dataset.tab===name));
   document.querySelectorAll('.dtab-view').forEach(v=>v.classList.toggle('active', v.id==='tab-'+name));
   if(name==='historico') carregarHistorico();
+  if(name==='perfil') carregarPerfil();
+}
+
+// ──────────── PERFIL DO NEGÓCIO (sql/60) ────────────
+// As sugestões vêm do garimpo das reuniões. Aprovar aqui só marca: quem escreve
+// no arquivo do perfil é a rodada seguinte do garimpo, no computador dela.
+const PERFIL_AREA = {empresa:'Empresa', servicos:'Serviços', publico:'Público', posicionamento:'Posicionamento',
+                     jeito_de_falar:'Jeito de falar', expressoes:'Expressões que usa', evitar:'O que evitar', outro:'Outro'};
+const PERFIL_FILTRO = [['nova','Para aprovar'],['aprovada','Aprovadas'],['aplicada','No perfil'],['recusada','Recusadas']];
+const PERFIL_VAZIO = {nova:'Nenhuma sugestão esperando você. O garimpo das reuniões roda toda sexta à tarde.',
+                      aprovada:'Nada aprovado esperando. O que você aprova entra no perfil na rodada seguinte.',
+                      aplicada:'Nenhuma sugestão entrou no perfil ainda.', recusada:'Nenhuma sugestão recusada.'};
+let sugestoes = [], perfilFiltro = 'nova', editSugestao = null;
+
+async function carregarPerfil(){
+  const [s, p] = await Promise.all([
+    sb.from('perfil_sugestoes').select('*').order('created_at', {ascending:false}).limit(500),
+    sb.from('perfil_atual').select('content,updated_at').maybeSingle(),
+  ]);
+  if(s.error){
+    document.getElementById('perfil-chips').innerHTML = '';
+    document.getElementById('lista-perfil').innerHTML = isMissingTable(s.error)
+      ? '<div class="empty">Esta aba ainda não tem tabela no banco.<br>Rode o arquivo <b>sql/60_produtos_e_garimpo.sql</b> no SQL Editor do Supabase.</div>'
+      : '<div class="empty">Não foi possível carregar. Tente de novo.</div>';
+    document.getElementById('perfil-atual').innerHTML = '';
+    return;
+  }
+  sugestoes = s.data || [];
+  const el = document.getElementById('perfil-atual');
+  if(p.data?.content){
+    el.textContent = p.data.content;      // textContent: o texto nunca é lido como HTML
+    document.getElementById('perfil-data').textContent = 'Atualizado em ' + fmtDate(p.data.updated_at);
+  } else {
+    el.innerHTML = '<div class="empty" style="white-space:normal">O perfil aparece aqui depois da primeira rodada do garimpo.</div>';
+  }
+  renderPerfil();
+}
+
+function renderPerfil(){
+  document.getElementById('perfil-chips').innerHTML = PERFIL_FILTRO.map(([id,l])=>{
+    const n = sugestoes.filter(x=>x.status===id).length;
+    return `<button type="button" class="cf-chip${perfilFiltro===id?' on':''}" aria-pressed="${perfilFiltro===id}" onclick="perfilFiltro='${id}';renderPerfil()">${l}${n?` (${n})`:''}</button>`;
+  }).join('');
+  document.getElementById('perfil-titulo').textContent = PERFIL_FILTRO.find(f=>f[0]===perfilFiltro)[1];
+  const lista = sugestoes.filter(x=>x.status===perfilFiltro);
+  const btn = (rotulo, acao, cls) => `<button type="button" class="cf-txtbtn${cls?' '+cls:''}" onclick="${acao}">${rotulo}</button>`;
+  document.getElementById('lista-perfil').innerHTML = lista.length ? lista.map(x=>`
+    <div class="cf-row">
+      <div class="cf-main">
+        <div class="cf-name"><span class="badge bg-blue">${PERFIL_AREA[x.area]||'Outro'}</span></div>
+        <div class="cf-sug" style="margin-top:6px">${escapeHtml(x.suggestion)}</div>
+        ${x.basis?`<div class="cf-sub">De onde veio: ${escapeHtml(x.basis)}${x.meeting_date?' · reunião de '+x.meeting_date.split('-').reverse().join('/'):''}</div>`:''}
+      </div>
+      <div class="cf-acts" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${x.status==='nova' ? btn('Aprovar', `decidirSugestao('${x.id}','aprovada')`, 'sim') + btn('Editar', `abrirSugestao('${x.id}')`) + btn('Recusar', `decidirSugestao('${x.id}','recusada')`) : ''}
+        ${x.status==='aprovada' || x.status==='recusada' ? btn('Voltar atrás', `decidirSugestao('${x.id}','nova')`) : ''}
+      </div>
+    </div>`).join('') : `<div class="empty">${PERFIL_VAZIO[perfilFiltro]}</div>`;
+}
+
+async function decidirSugestao(id, status){
+  const {error} = await sb.from('perfil_sugestoes').update({status, decided_at: status==='nova' ? null : new Date().toISOString()}).eq('id', id);
+  if(error){ showToast('Não foi possível salvar. Tente de novo.', true); return; }
+  sugestoes.find(x=>x.id===id).status = status;
+  showToast(status==='aprovada' ? 'Aprovada. Entra no perfil na próxima rodada.' : status==='recusada' ? 'Recusada. Não volta a ser sugerida.' : 'Voltou para aprovar');
+  renderPerfil();
+}
+function abrirSugestao(id){
+  editSugestao = id;
+  document.getElementById('sg-texto').value = sugestoes.find(x=>x.id===id).suggestion;
+  document.getElementById('err-sg-texto').textContent = '';
+  openModal('modal-sugestao');
+  document.getElementById('sg-texto').focus();
+}
+async function salvarSugestao(){
+  const texto = document.getElementById('sg-texto').value.trim();
+  if(texto.length < 5){ document.getElementById('err-sg-texto').textContent = 'Escreva a frase como ela deve ficar no perfil.'; return; }
+  const {error} = await sb.from('perfil_sugestoes').update({suggestion: texto.slice(0,1000)}).eq('id', editSugestao);
+  if(error){ showToast('Não foi possível salvar. Tente de novo.', true); return; }
+  sugestoes.find(x=>x.id===editSugestao).suggestion = texto.slice(0,1000);
+  closeModal('modal-sugestao'); showToast('Frase salva'); renderPerfil();
 }
 
 async function loadAll(){

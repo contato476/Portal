@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Ideias de produto · Jenneffer Prazeres</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="assets/shared.css">
+<style>
+/* Tela Ideias de produto: quadro em colunas, com a força da ideia em destaque. */
+.pd-intro{font-size:13px;color:var(--text2);margin:-6px 0 18px;line-height:1.55;max-width:760px}
+.pd-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.pd-toolbar .form-input{width:auto;padding:7px 11px;font-size:12.5px}
+.pd-search{min-width:210px}
+.pd-views{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.pd-views button{background:var(--dark3);border:none;color:var(--text2);padding:7px 14px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.pd-views button[aria-pressed="true"]{background:rgba(26,122,74,.2);color:#4ADE80}
+.pd-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pd-chip{padding:6px 12px;border-radius:20px;font-size:12px;background:var(--dark3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-family:inherit}
+.pd-chip[aria-pressed="true"]{border-color:var(--green);color:#4ADE80;background:rgba(26,122,74,.15)}
+
+/* Quadro */
+.kanban.produtos{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+.kanban.produtos .kb-col{width:272px;min-width:272px;max-height:calc(100vh - 340px);border-top:2px solid var(--col,var(--border))}
+.kanban.produtos .kb-body{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+.kanban.produtos .kb-card{cursor:grab;width:100%;text-align:left;font-family:inherit;color:inherit;display:block;padding:13px 14px}
+.kb-hint{font-size:10.5px;color:var(--text3);padding:0 13px 9px;line-height:1.4;border-bottom:1px solid var(--border)}
+.kb-empty{font-size:11.5px;color:var(--text3);padding:10px 6px;line-height:1.5;text-align:center}
+.pc-tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;align-items:center}
+.pc-tags .badge{font-size:10px;padding:2px 7px}
+.pc-star{margin-left:auto;color:var(--amber);font-size:13px;line-height:1}
+.pc-title{display:block;font-size:13.5px;font-weight:500;color:var(--text);line-height:1.35;margin-bottom:9px}
+/* Força da ideia: três barras, uma por cliente diferente (até 3). */
+.pd-forca{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text3)}
+.pd-bars{display:inline-flex;gap:3px;flex-shrink:0}
+.pd-bars i{width:14px;height:4px;border-radius:2px;background:var(--border2)}
+.pd-bars i.on{background:var(--green2)}
+.pd-forca.forte{color:#4ADE80}
+
+/* Lista */
+.pd-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;margin-bottom:12px}
+.pd-card.arq{opacity:.62}
+.pd-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pd-meta{font-size:11.5px;color:var(--text3);margin-left:auto}
+.pd-title{font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;color:var(--text);line-height:1.25;margin-bottom:8px}
+.pd-pain{font-size:13px;color:var(--text2);line-height:1.55;margin-bottom:10px;white-space:pre-line}
+.pd-ft{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px}
+.pd-ft .pd-forca{margin-right:auto}
+.pd-st{padding:6px 11px;border-radius:14px;font-size:11.5px;background:var(--dark3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-family:inherit}
+.pd-st:hover{border-color:var(--border2);color:var(--text)}
+.pd-count{font-size:12px;color:var(--text3);margin-bottom:10px}
+.pd-more{display:flex;justify-content:center;margin:16px 0}
+
+/* Janela do cartão */
+.modal.modal-xl{width:820px}
+.modal.modal-xl,.dt-evid{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+.dt-hd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.dt-title{font-family:'Cormorant Garamond',serif;font-size:25px;line-height:1.25;margin-bottom:6px}
+.dt-sec{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);margin:18px 0 6px}
+.dt-box{border-left:3px solid var(--border2);padding:7px 12px;font-size:13.2px;color:var(--text);line-height:1.6;background:rgba(255,255,255,.02);border-radius:0 6px 6px 0;white-space:pre-line}
+.dt-box.dor{border-left-color:var(--amber)}
+.dt-box.sol{border-left-color:var(--green2)}
+.dt-two{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+.dt-evid{max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:10px}
+.dt-ev{display:grid;grid-template-columns:86px 1fr;gap:4px 12px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12.8px;line-height:1.5}
+.dt-ev:last-child{border-bottom:none}
+.dt-ev time{color:var(--text3);font-variant-numeric:tabular-nums}
+.dt-ev b{display:block;font-weight:500;color:var(--text);font-size:12px}
+.dt-ev span{color:var(--text2)}
+.dt-move{display:flex;gap:6px;flex-wrap:wrap}
+.dt-move button[aria-pressed="true"]{background:rgba(26,122,74,.2);border-color:var(--green);color:#4ADE80}
+.dt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.dt-log{font-size:12px;color:var(--text3);line-height:1.7}
+.pd-fav{background:none;border:none;cursor:pointer;color:var(--text3);padding:6px;border-radius:6px;display:flex;margin-left:auto}
+.pd-fav svg{width:18px;height:18px}
+.pd-fav[aria-pressed="true"]{color:var(--amber)}
+.pd-fav[aria-pressed="true"] svg{fill:currentColor}
+.pd-src{font-size:12px;color:#60A5FA;text-decoration:none}
+.pd-src:hover{text-decoration:underline}
+.pd-ref{margin-top:14px;border-top:1px solid var(--border);padding-top:8px}
+.pd-ref summary{cursor:pointer;font-size:12.5px;color:var(--text2);padding:6px 0;user-select:none}
+.f-err{font-size:12px;color:var(--red);margin-top:4px;min-height:0}
+.f-tip{font-size:11.5px;color:var(--text3);margin-top:5px;line-height:1.45}
+button:focus-visible,summary:focus-visible,a:focus-visible,.dtab:focus-visible{outline:2px solid var(--green2);outline-offset:2px}
+@media (max-width:760px){
+  .stats-row{grid-template-columns:repeat(2,1fr)}
+  .kanban.produtos .kb-col{width:84vw;min-width:84vw}
+  .dt-two{grid-template-columns:1fr}
+  .dt-ev{grid-template-columns:1fr}
+  .pd-st,.pd-chip,.pd-views button{min-height:44px;padding:10px 14px}
+  .dt-actions .btn,.pd-fav,.topbar .btn,.modal-footer .btn{min-height:44px}
+  .pd-fav{min-width:44px;justify-content:center;align-items:center}
+  .pd-meta{margin-left:0;width:100%}
+  .pd-search{flex:1 1 100%}
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-row">
+        <div class="sb-icon">⚡</div>
+        <div><div class="sb-name">Gestão</div><div class="sb-sub">Jenneffer Prazeres</div></div>
+      </div>
+    </div>
+    <nav class="sb-nav" id="sb-nav"></nav>
+    <div class="sb-footer">
+      <div class="sb-user">
+        <div class="sb-av" id="sb-av">J</div>
+        <div>
+          <div class="sb-user-name" id="sb-name">Admin</div>
+          <div class="sb-logout" onclick="doLogout()">Sair</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title">Ideias de produto</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="exportCSV()" title="Baixa a lista filtrada em CSV">Exportar CSV</button>
+        <button class="btn btn-ghost" onclick="loadAll()">Atualizar</button>
+        <button class="btn btn-primary" onclick="abrirEdicao()">Nova ideia</button>
+      </div>
+    </div>
+    <div class="main-content">
+
+      <p class="pd-intro">Dores que aparecem nas suas reuniões e no Radar IA e que podem virar produto. Quanto mais clientes diferentes falam da mesma dor, mais forte a ideia. Ao levar um cartão para "Vou criar", a tarefa nasce no seu kanban.</p>
+
+      <div class="stats-row">
+        <div class="stat"><div class="stat-label">Para avaliar</div><div class="stat-val" id="st-ideia">—</div><div class="stat-sub">ideias novas</div></div>
+        <div class="stat"><div class="stat-label">Dor repetida</div><div class="stat-val" id="st-forte" style="color:var(--amber)">—</div><div class="stat-sub">vista em 2 ou mais clientes</div></div>
+        <div class="stat"><div class="stat-label">Em andamento</div><div class="stat-val" id="st-andamento" style="color:#A78BFA">—</div><div class="stat-sub">vou criar e em construção</div></div>
+        <div class="stat"><div class="stat-label">Lançados</div><div class="stat-val" id="st-lancado" style="color:#4ADE80">—</div><div class="stat-sub">ideias que viraram produto</div></div>
+      </div>
+
+      <div id="pd-aviso"></div>
+      <div class="tabs-row" id="tabs" role="tablist">
+        <div class="dtab active" data-tab="ativas" role="tab" tabindex="0" onclick="setTab('ativas')">Ativas</div>
+        <div class="dtab" data-tab="favoritas" role="tab" tabindex="0" onclick="setTab('favoritas')">Favoritas</div>
+        <div class="dtab" data-tab="lixeira" role="tab" tabindex="0" onclick="setTab('lixeira')">Lixeira</div>
+      </div>
+
+      <div class="pd-toolbar">
+        <div class="pd-views" role="group" aria-label="Como ver as ideias">
+          <button type="button" id="vw-quadro" aria-pressed="true" onclick="setView('quadro')">Quadro</button>
+          <button type="button" id="vw-lista" aria-pressed="false" onclick="setView('lista')">Lista</button>
+        </div>
+        <div class="pd-chips" id="org-chips" aria-label="Filtrar pela origem da ideia"></div>
+        <label class="sr-only" for="pd-fmt">Formato</label>
+        <select class="form-input form-select" id="pd-fmt" onchange="resetPagina()"><option value="">Todos os formatos</option></select>
+        <label class="sr-only" for="pd-periodo">Período</label>
+        <select class="form-input form-select" id="pd-periodo" onchange="mudarPeriodo()">
+          <option value="tudo">Todo o período</option>
+          <option value="hoje">Hoje</option>
+          <option value="semana">Últimos 7 dias</option>
+          <option value="mes">Este mês</option>
+          <option value="ano">Este ano</option>
+          <option value="custom">Período personalizado</option>
+        </select>
+        <span id="pd-custom" style="display:none;gap:6px;align-items:center">
+          <label class="sr-only" for="pd-de">De</label><input type="date" class="form-input" id="pd-de" onchange="resetPagina()">
+          <label class="sr-only" for="pd-ate">Até</label><input type="date" class="form-input" id="pd-ate" onchange="resetPagina()">
+        </span>
+        <label class="sr-only" for="pd-q">Buscar</label>
+        <input class="form-input pd-search" id="pd-q" placeholder="Buscar por ideia, dor, público..." oninput="resetPagina()">
+      </div>
+
+      <div class="kanban produtos" id="pd-board"></div>
+      <div class="pd-count" id="pd-count"></div>
+      <div id="pd-list"><div class="loading">Carregando...</div></div>
+      <div class="pd-more" id="pd-more"></div>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Janela: nova ideia ou editar -->
+<div class="overlay" id="modal-edit">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ed-title">
+    <div class="modal-title" id="ed-title">Nova ideia</div>
+    <div class="form-group">
+      <label class="form-label" for="f-title">Nome da ideia *</label>
+      <input class="form-input" id="f-title" maxlength="200" oninput="document.getElementById('err-f-title').textContent=''">
+      <div class="f-err" id="err-f-title" role="alert"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="f-pain">A dor que ela resolve</label>
+      <textarea class="form-input" id="f-pain" rows="3" maxlength="2000" placeholder="O que a cliente faz hoje à mão, perde ou não consegue enxergar."></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="f-aud">Para quem</label>
+      <input class="form-input" id="f-aud" maxlength="300" placeholder="Ex.: consultorias de gestão com equipe pequena">
+      <div class="f-tip">Escreva o tipo de negócio, não o nome da cliente.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="f-sol">O que seria o produto</label>
+      <textarea class="form-input" id="f-sol" rows="3" maxlength="2000"></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="f-fmt">Formato</label>
+        <select class="form-input form-select" id="f-fmt"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="f-eff">Esforço para criar</label>
+        <select class="form-input form-select" id="f-eff"></select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-edit')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar" onclick="salvarEdicao()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Janela: o cartão aberto -->
+<div class="overlay" id="modal-card">
+  <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="dt-title">
+    <div id="dt-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-card')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Janela: confirmar (lixeira ou exclusão definitiva) -->
+<div class="overlay" id="modal-conf">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+    <div class="modal-title" id="cf-title"></div>
+    <p style="font-size:13.5px;color:var(--text2);line-height:1.6" id="cf-text"></p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-conf')">Cancelar</button>
+      <button class="btn btn-danger" id="cf-ok" onclick="confirmar()"></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/helpers.js"></script>
+<script src="assets/shared.js"></script>
+<script src="assets/timer.js"></script>
+<script>
+// ──────────── LISTAS FIXAS ────────────
+// As etapas ficam no código porque o banco depende delas (a tarefa do kanban nasce em "vou_criar").
+const ETAPAS = [
+  {id:'ideia',       label:'Ideias',         cor:'#8B949E', dica:'O que chegou das reuniões e do Radar IA.'},
+  {id:'avaliando',   label:'Avaliando',      cor:'#E3B341', dica:'Vale a pena? Para quem? Quanto custa fazer?'},
+  {id:'vou_criar',   label:'Vou criar',      cor:'#2188FF', dica:'Decidido. A tarefa entra no seu kanban.'},
+  {id:'construindo', label:'Em construção',  cor:'#A78BFA', dica:''},
+  {id:'lancado',     label:'Lançado',        cor:'#4ADE80', dica:''},
+  {id:'nao_fazer',   label:'Não vou fazer',  cor:'#6E7681', dica:'Guardado, fora do caminho.'},
+];
+const NOME_ETAPA = Object.fromEntries(ETAPAS.map(e=>[e.id, e.label]));
+const FORMATOS = {modelo:'Modelo pronto', mini_sistema:'Mini sistema', aula:'Aula ou curso', isca:'Isca', servico:'Serviço', mentoria:'Mentoria', outro:'Outro'};
+const ESFORCOS = {baixo:'Baixo', medio:'Médio', alto:'Alto'};
+const ORIGENS = {reuniao:['Reuniões','bg-blue','Veio do garimpo das suas reuniões'], radar:['Radar IA','bg-purple','Veio do Radar IA'], manual:['Minha','bg-gray','Cadastrada por você']};
+const POR_PAGINA = 20;
+const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+
+let items = [];
+let evid = {};            // evidências por ideia: {id da ideia: [...]}
+let tab = 'ativas';
+let orgFilter = new Set();
+let pagina = 1;
+let editId = null, cardId = null, dragId = null;
+let conf = null;          // ação esperando confirmação: {tipo:'lixeira'|'excluir', id}
+let view = lerVisao();
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderSidebar('produtos');
+  const opc = (obj, vazio) => `<option value="">${vazio}</option>` + Object.entries(obj).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  document.getElementById('pd-fmt').innerHTML = opc(FORMATOS, 'Todos os formatos');
+  document.getElementById('f-fmt').innerHTML  = opc(FORMATOS, 'Ainda não sei');
+  document.getElementById('f-eff').innerHTML  = opc(ESFORCOS, 'Ainda não sei');
+  requireAdmin(loadAll);
+});
+document.addEventListener('keydown', e => {
+  if((e.key==='Enter' || e.key===' ') && e.target.classList?.contains('dtab')){ e.preventDefault(); e.target.click(); }
+  if(e.key==='Escape') ['modal-edit','modal-conf','modal-card'].forEach(closeModal);
+});
+
+// ──────────── CARREGAR ────────────
+async function loadAll(){
+  const el = document.getElementById('pd-list');
+  el.innerHTML = '<div class="loading">Carregando...</div>';
+  const [p, e] = await Promise.all([
+    sb.from('produtos_ideias').select('*').order('created_at', {ascending:false}).limit(2000),
+    sb.from('produtos_evidencias').select('produto_id,meeting_date,segment,summary').order('meeting_date', {ascending:false}).limit(5000),
+  ]);
+  if(p.error){
+    document.getElementById('pd-board').style.display = 'none';
+    el.style.display = '';
+    el.innerHTML = isMissingTable(p.error)
+      ? `<div class="empty">Esta tela ainda não tem tabela no banco. Rode o <b>sql/60_produtos_e_garimpo.sql</b> no SQL Editor do Supabase e atualize a página.</div>`
+      : `<div class="empty">Não foi possível carregar as ideias. Tente atualizar a página.</div>`;
+    document.getElementById('pd-count').textContent = '';
+    document.getElementById('pd-more').innerHTML = '';
+    return;
+  }
+  items = p.data || [];
+  evid = {};
+  (e.data || []).forEach(x => (evid[x.produto_id] = evid[x.produto_id] || []).push(x));
+  renderStats(); renderChips(); render();
+}
+
+function renderStats(){
+  const vivos = items.filter(i=>!i.archived_at);
+  const n = f => vivos.filter(f).length;
+  document.getElementById('st-ideia').textContent     = n(i=>i.stage==='ideia');
+  document.getElementById('st-forte').textContent     = n(i=>i.clients_count>=2 && !['lancado','nao_fazer'].includes(i.stage));
+  document.getElementById('st-andamento').textContent = n(i=>['vou_criar','construindo'].includes(i.stage));
+  document.getElementById('st-lancado').textContent   = n(i=>i.stage==='lancado');
+}
+
+function renderChips(){
+  document.getElementById('org-chips').innerHTML = Object.entries(ORIGENS).map(([id,o])=>
+    `<button type="button" class="pd-chip" aria-pressed="${orgFilter.has(id)}" title="${o[2]}" onclick="toggleOrg('${id}')">${o[0]}</button>`).join('');
+}
+function toggleOrg(o){ orgFilter.has(o) ? orgFilter.delete(o) : orgFilter.add(o); renderChips(); resetPagina(); }
+function resetPagina(){ pagina = 1; render(); }
+function setTab(t){
+  tab = t;
+  document.querySelectorAll('#tabs .dtab').forEach(el=>{
+    el.classList.toggle('active', el.dataset.tab===t);
+    el.setAttribute('aria-selected', el.dataset.tab===t);
+  });
+  resetPagina();
+}
+function mudarPeriodo(){
+  const custom = document.getElementById('pd-periodo').value === 'custom';
+  document.getElementById('pd-custom').style.display = custom ? 'inline-flex' : 'none';
+  resetPagina();
+}
+// Devolve [de, ate] em AAAA-MM-DD, ou null quando não há filtro de data.
+function intervalo(){
+  const p = document.getElementById('pd-periodo').value;
+  const hoje = todayISO();
+  if(p==='hoje')   return [hoje, hoje];
+  if(p==='semana') return [addDaysISO(hoje, -6), hoje];
+  if(p==='mes')    return [hoje.slice(0,8)+'01', hoje];
+  if(p==='ano')    return [hoje.slice(0,4)+'-01-01', hoje];
+  if(p==='custom'){
+    const de = document.getElementById('pd-de').value, ate = document.getElementById('pd-ate').value;
+    return (de || ate) ? [de || '0000-01-01', ate || '9999-12-31'] : null;
+  }
+  return null;
+}
+// A data que vale no filtro: a última vez que a dor apareceu, ou o dia em que a ideia entrou.
+const dataDe = i => i.last_seen || i.captured_date;
+const filtrando = () => document.getElementById('pd-q').value.trim() || orgFilter.size || document.getElementById('pd-fmt').value || intervalo();
+
+// Origem, formato, período e busca valem no quadro e na lista.
+function filtroBase(i){
+  const q = document.getElementById('pd-q').value.trim().toLowerCase();
+  const fmt = document.getElementById('pd-fmt').value;
+  const iv = intervalo();
+  if(orgFilter.size && !orgFilter.has(i.origin)) return false;
+  if(fmt && i.format !== fmt) return false;
+  if(iv && (dataDe(i) < iv[0] || dataDe(i) > iv[1])) return false;
+  if(q && ![i.title,i.pain,i.audience,i.solution,i.notes].some(s=>(s||'').toLowerCase().includes(q))) return false;
+  return true;
+}
+function filtered(){
+  return items.filter(i=>{
+    if(tab==='lixeira'){ if(!i.archived_at) return false; }
+    else { if(i.archived_at) return false; if(tab==='favoritas' && !i.favorite) return false; }
+    return filtroBase(i);
+  }).sort(porForca);
+}
+// Mais clientes diferentes primeiro; depois favoritas; depois a mais recente.
+function porForca(a,b){
+  return (b.clients_count-a.clients_count) || (b.meetings_count-a.meetings_count) || (b.favorite-a.favorite) || (dataDe(a)<dataDe(b)?1:-1);
+}
+
+// ──────────── DESENHAR ────────────
+function lerVisao(){ try{ return localStorage.getItem('produtos_visao') || 'quadro' }catch(e){ return 'quadro' } }
+function setView(v){ view = v; try{ localStorage.setItem('produtos_visao', v) }catch(e){} pagina = 1; render(); }
+
+function render(){
+  const quadro = view==='quadro';
+  document.getElementById('vw-quadro').setAttribute('aria-pressed', quadro);
+  document.getElementById('vw-lista').setAttribute('aria-pressed', !quadro);
+  document.getElementById('pd-board').style.display = quadro ? 'flex' : 'none';
+  document.getElementById('tabs').style.display     = quadro ? 'none' : 'flex';
+  ['pd-list','pd-count','pd-more'].forEach(id => document.getElementById(id).style.display = quadro ? 'none' : '');
+  quadro ? renderBoard() : renderList();
+}
+
+function forca(i){
+  if(i.origin==='radar' && !i.meetings_count) return `<span class="pd-forca">Novidade do Radar, ainda sem reunião</span>`;
+  if(!i.meetings_count) return `<span class="pd-forca">Ainda sem evidência de reunião</span>`;
+  const c = i.clients_count, m = i.meetings_count;
+  const barras = [1,2,3].map(n=>`<i class="${c>=n?'on':''}"></i>`).join('');
+  return `<span class="pd-forca${c>=2?' forte':''}" title="Clientes diferentes que falaram desta dor"><span class="pd-bars" aria-hidden="true">${barras}</span>${c} ${c===1?'cliente':'clientes'} · ${m} ${m===1?'reunião':'reuniões'}</span>`;
+}
+const seloOrigem = i => { const o = ORIGENS[i.origin] || ORIGENS.manual; return `<span class="badge ${o[1]}" title="${o[2]}">${o[0]}</span>`; };
+
+function renderBoard(){
+  const list = items.filter(i=>!i.archived_at && filtroBase(i));
+  const vazioGeral = !items.some(i=>!i.archived_at);
+  document.getElementById('pd-board').innerHTML = ETAPAS.map(e=>{
+    const col = list.filter(i=>i.stage===e.id).sort(porForca);
+    const vazio = e.id==='ideia'
+      ? (vazioGeral ? 'Nenhuma ideia ainda. O garimpo das reuniões roda toda sexta à tarde. Se quiser começar agora, use "Nova ideia".'
+                    : filtrando() ? 'Nada com esses filtros.' : 'Nenhuma ideia nova. O garimpo roda toda sexta à tarde.')
+      : 'Nada aqui.';
+    return `<section class="kb-col" aria-label="${e.label}" style="--col:${e.cor}">
+      <div class="kb-hd"><span class="kb-dot" style="background:${e.cor}"></span><span class="kb-title">${e.label}</span><span class="kb-sum">${col.length}</span></div>
+      ${e.dica?`<div class="kb-hint">${e.dica}</div>`:''}
+      <div class="kb-body" ondragover="soltarSobre(event)" ondragleave="this.classList.remove('dragover')" ondrop="soltar(event,'${e.id}')">
+        ${col.length ? col.map(miniCard).join('') : `<div class="kb-empty">${vazio}</div>`}
+      </div>
+    </section>`;
+  }).join('');
+}
+
+function miniCard(i){
+  return `<button type="button" class="kb-card" draggable="true" ondragstart="dragId='${i.id}'" onclick="abrirCartao('${i.id}')" aria-label="Abrir: ${escapeHtml(i.title)}">
+    <span class="pc-tags">
+      ${seloOrigem(i)}
+      ${i.format?`<span class="badge bg-green">${FORMATOS[i.format]}</span>`:''}
+      ${i.favorite?'<span class="pc-star" title="Favorita">★</span>':''}
+    </span>
+    <span class="pc-title">${escapeHtml(i.title)}</span>
+    ${forca(i)}
+  </button>`;
+}
+
+const VAZIO = {
+  ativas:    'Nenhuma ideia ainda. O garimpo das reuniões roda toda sexta à tarde. Se quiser começar agora, use "Nova ideia".',
+  favoritas: 'Nenhuma favorita. Abra uma ideia e clique na estrela.',
+  lixeira:   'A lixeira está vazia.',
+};
+function renderList(){
+  const list = filtered();
+  const el = document.getElementById('pd-list');
+  const more = document.getElementById('pd-more');
+  if(!list.length){
+    el.innerHTML = `<div class="empty">${filtrando() ? 'Nenhum resultado com esses filtros. Limpe a busca ou troque o período.' : VAZIO[tab]}</div>`;
+    document.getElementById('pd-count').textContent = '';
+    more.innerHTML = '';
+    return;
+  }
+  const visiveis = list.slice(0, pagina*POR_PAGINA);
+  document.getElementById('pd-count').textContent = `Mostrando ${visiveis.length} de ${list.length}`;
+  el.innerHTML = visiveis.map(card).join('');
+  more.innerHTML = visiveis.length < list.length
+    ? `<button class="btn btn-ghost" onclick="pagina++;render()">Mostrar mais ${Math.min(POR_PAGINA, list.length-visiveis.length)}</button>` : '';
+}
+
+function card(i){
+  return `<article class="pd-card${i.archived_at?' arq':''}">
+    <div class="pd-hd">
+      <span class="badge bg-gray">${NOME_ETAPA[i.stage]}</span>
+      ${seloOrigem(i)}
+      ${i.format?`<span class="badge bg-green">${FORMATOS[i.format]}</span>`:''}
+      ${i.effort?`<span class="badge bg-final">Esforço ${ESFORCOS[i.effort].toLowerCase()}</span>`:''}
+      <span class="pd-meta">${i.audience?escapeHtml(i.audience)+' · ':''}${fmtDateShort(dataDe(i))}</span>
+    </div>
+    <div class="pd-title">${escapeHtml(i.title)}</div>
+    ${i.pain?`<div class="pd-pain">${escapeHtml(i.pain)}</div>`:''}
+    <div class="pd-ft">
+      ${forca(i)}
+      <button type="button" class="pd-st" onclick="abrirCartao('${i.id}')">Abrir</button>
+      ${i.archived_at
+        ? `<button type="button" class="pd-st" onclick="restaurar('${i.id}')">Tirar da lixeira</button>
+           <button type="button" class="pd-st" onclick="pedir('excluir','${i.id}')">Excluir de vez</button>`
+        : `<button type="button" class="pd-st" onclick="abrirEdicao('${i.id}')">Editar</button>`}
+    </div>
+  </article>`;
+}
+
+// ──────────── MOVER ENTRE AS ETAPAS ────────────
+async function moverPara(id, para){
+  const i = items.find(x=>x.id===id);
+  if(!i || i.stage===para) return;
+  const tinhaTarefa = !!i.task_id;
+  if(await update(id, {stage:para})){
+    showToast(para==='vou_criar' && !tinhaTarefa && i.task_id ? 'Movido. A tarefa foi criada no kanban.' : 'Movido para '+NOME_ETAPA[para]);
+    renderStats(); render();
+    if(cardId===id && document.getElementById('modal-card').classList.contains('open')) desenharCartao();
+  }
+}
+function soltarSobre(ev){ ev.preventDefault(); ev.currentTarget.classList.add('dragover'); }
+function soltar(ev, etapa){
+  ev.preventDefault(); ev.currentTarget.classList.remove('dragover');
+  if(dragId){ moverPara(dragId, etapa); dragId = null; }
+}
+
+// ──────────── O CARTÃO ABERTO ────────────
+function abrirCartao(id){ cardId = id; desenharCartao(); openModal('modal-card'); }
+
+function desenharCartao(){
+  const i = items.find(x=>x.id===cardId);
+  if(!i){ closeModal('modal-card'); return; }
+  const esc = escapeHtml;
+  const evs = evid[i.id] || [];
+  const hist = (i.log||[]).slice().reverse().map(l=>
+    `${esc(l.quando)} · ${esc(l.quem||'')}: ${l.o_que==='moveu' ? `${NOME_ETAPA[l.de]||esc(l.de)} para ${NOME_ETAPA[l.para]||esc(l.para)}` : esc(l.o_que)}`).join('<br>');
+  const temLink = /^https:\/\//.test(i.source_url || '');
+
+  document.getElementById('dt-body').innerHTML = `
+    <div class="dt-hd">
+      <span class="badge bg-gray">${NOME_ETAPA[i.stage]}</span>
+      ${seloOrigem(i)}
+      ${i.format?`<span class="badge bg-green">${FORMATOS[i.format]}</span>`:''}
+      ${i.effort?`<span class="badge bg-final">Esforço ${ESFORCOS[i.effort].toLowerCase()}</span>`:''}
+      ${i.archived_at?'<span class="badge bg-red">Na lixeira</span>':''}
+      <button type="button" class="pd-fav" aria-pressed="${!!i.favorite}" aria-label="${i.favorite?'Tirar dos favoritos':'Favoritar'}" title="${i.favorite?'Tirar dos favoritos':'Favoritar'}" onclick="toggleFav('${i.id}')">${ICO_ESTRELA}</button>
+    </div>
+    <div class="dt-title" id="dt-title">${esc(i.title)}</div>
+    ${forca(i)}
+    ${i.pain?`<div class="dt-sec">A dor</div><div class="dt-box dor">${esc(i.pain)}</div>`:''}
+    ${i.solution?`<div class="dt-sec">O que seria o produto</div><div class="dt-box sol">${esc(i.solution)}</div>`:''}
+    ${i.audience?`<div class="dt-sec">Para quem</div><div class="dt-box">${esc(i.audience)}</div>`:''}
+    ${temLink?`<div class="dt-sec">Fonte</div><a class="pd-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte da novidade</a>`:''}
+
+    ${evs.length?`<div class="dt-sec">Onde esta dor apareceu</div>
+      <div class="dt-evid">${evs.map(e=>`<div class="dt-ev"><time>${e.meeting_date?fmtDateShort(e.meeting_date):'sem data'}</time><div><b>${esc(e.segment||'Reunião')}</b><span>${esc(e.summary||'')}</span></div></div>`).join('')}</div>`:''}
+
+    ${i.archived_at?'':`<div class="dt-sec">Etapa</div>
+      <div class="dt-move" role="group" aria-label="Mover para">${ETAPAS.map(e=>
+        `<button type="button" class="pd-st" aria-pressed="${i.stage===e.id}" onclick="moverPara('${i.id}','${e.id}')">${e.label}</button>`).join('')}</div>`}
+    ${i.task_id?`<div class="note-box" style="margin-top:12px">Esta ideia tem uma tarefa no kanban, no projeto "Ideias de produto". <a class="pd-src" href="tarefas.html">Abrir Tarefas</a></div>`:''}
+
+    <div class="dt-sec">Anotações</div>
+    <label class="sr-only" for="dt-notes">Anotações</label>
+    <textarea class="form-input" id="dt-notes" rows="3" maxlength="3000" placeholder="Quanto cobraria, quem compraria primeiro, o que já existe pronto..." onblur="saveNotes('${i.id}', this.value)">${esc(i.notes||'')}</textarea>
+
+    <div class="dt-actions">
+      ${i.archived_at
+        ? `<button class="btn btn-ghost" onclick="restaurar('${i.id}')">Tirar da lixeira</button>
+           <button class="btn btn-danger" onclick="pedir('excluir','${i.id}')">Excluir de vez</button>`
+        : `<button class="btn btn-ghost" onclick="abrirEdicao('${i.id}')">Editar</button>
+           <button class="btn btn-ghost" onclick="pedir('lixeira','${i.id}')">Mandar para a lixeira</button>`}
+    </div>
+    ${hist?`<details class="pd-ref"><summary>Histórico de alterações</summary><div class="dt-log">${hist}</div></details>`:''}`;
+}
+
+// ──────────── AÇÕES ────────────
+async function update(id, patch){
+  const {data, error} = await sb.from('produtos_ideias').update(patch).eq('id', id).select().single();
+  if(error){ showToast('Não foi possível salvar. Tente de novo.', true); return false }
+  Object.assign(items.find(x=>x.id===id), data || patch);
+  return true;
+}
+async function toggleFav(id){
+  const it = items.find(x=>x.id===id);
+  if(await update(id, {favorite:!it.favorite})){ render(); if(cardId===id) desenharCartao(); }
+}
+async function saveNotes(id, v){
+  const it = items.find(x=>x.id===id);
+  if(!it || (it.notes||'') === v) return;
+  if(await update(id, {notes:v||null})) showToast('Anotação salva');
+}
+
+// ──────────── NOVA IDEIA E EDIÇÃO ────────────
+function abrirEdicao(id){
+  const it = id ? items.find(x=>x.id===id) : {};
+  editId = id || null;
+  document.getElementById('ed-title').textContent = id ? 'Editar ideia' : 'Nova ideia';
+  document.getElementById('f-title').value = it.title || '';
+  document.getElementById('f-pain').value  = it.pain || '';
+  document.getElementById('f-aud').value   = it.audience || '';
+  document.getElementById('f-sol').value   = it.solution || '';
+  document.getElementById('f-fmt').value   = it.format || '';
+  document.getElementById('f-eff').value   = it.effort || '';
+  document.getElementById('err-f-title').textContent = '';
+  openModal('modal-edit');
+  document.getElementById('f-title').focus();
+}
+async function salvarEdicao(){
+  const titulo = document.getElementById('f-title').value.trim();
+  if(titulo.length < 3){
+    document.getElementById('err-f-title').textContent = 'Dê um nome à ideia, com pelo menos 3 letras.';
+    document.getElementById('f-title').focus();
+    return;
+  }
+  const v = id => document.getElementById(id).value.trim() || null;
+  const patch = { title:titulo.slice(0,200), pain:v('f-pain'), audience:v('f-aud'), solution:v('f-sol'), format:v('f-fmt'), effort:v('f-eff') };
+  const btn = document.getElementById('btn-salvar');
+  btn.disabled = true;
+  let ok;
+  if(editId){ ok = await update(editId, patch); }
+  else {
+    const {data, error} = await sb.from('produtos_ideias').insert({...patch, origin:'manual'}).select().single();
+    ok = !error;
+    if(error) showToast('Não foi possível salvar. Tente de novo.', true);
+    else items.unshift(data);
+  }
+  btn.disabled = false;
+  if(!ok) return;
+  closeModal('modal-edit');
+  showToast(editId ? 'Ideia salva' : 'Ideia criada');
+  renderStats(); render();
+  if(editId && cardId===editId && document.getElementById('modal-card').classList.contains('open')) desenharCartao();
+}
+
+// ──────────── LIXEIRA E EXCLUSÃO ────────────
+function pedir(tipo, id){
+  const it = items.find(x=>x.id===id);
+  // Ideia com tarefa no kanban não pode ser apagada de vez: a tarefa ficaria solta.
+  if(tipo==='excluir' && it.task_id){
+    showToast('Esta ideia tem tarefa no kanban. Ela pode ficar na lixeira, mas não ser excluída de vez.', true);
+    return;
+  }
+  conf = {tipo, id};
+  const lixo = tipo==='lixeira';
+  document.getElementById('cf-title').textContent = lixo ? 'Mandar para a lixeira?' : 'Excluir de vez?';
+  document.getElementById('cf-text').textContent = lixo
+    ? `"${it.title}" sai do quadro e fica na lixeira (visão Lista, aba Lixeira). Você pode trazer de volta quando quiser.`
+    : `"${it.title}" e as evidências dela saem do sistema e não voltam.`;
+  document.getElementById('cf-ok').textContent = lixo ? 'Mandar para a lixeira' : 'Excluir';
+  openModal('modal-conf');
+}
+async function confirmar(){
+  const {tipo, id} = conf || {};
+  closeModal('modal-conf');
+  if(tipo==='lixeira'){
+    if(await update(id, {archived_at:new Date().toISOString()})){
+      closeModal('modal-card'); showToast('Na lixeira'); renderStats(); render();
+    }
+  } else if(tipo==='excluir'){
+    const {error} = await sb.from('produtos_ideias').delete().eq('id', id).not('archived_at','is',null);
+    if(error){ showToast('Não foi possível excluir. Tente de novo.', true); return; }
+    items = items.filter(x=>x.id!==id); delete evid[id];
+    closeModal('modal-card'); showToast('Ideia excluída'); renderStats(); render();
+  }
+}
+async function restaurar(id){
+  if(await update(id, {archived_at:null})){
+    showToast('De volta ao quadro'); renderStats(); render();
+    if(cardId===id && document.getElementById('modal-card').classList.contains('open')) desenharCartao();
+  }
+}
+
+// ──────────── EXPORTAR ────────────
+// CSV com ponto e vírgula e marca de UTF-8, para abrir certo no Excel em português.
+function exportCSV(){
+  const list = view==='quadro' ? items.filter(i=>!i.archived_at && filtroBase(i)).sort(porForca) : filtered();
+  if(!list.length){ showToast('Nada para exportar com esses filtros.', true); return; }
+  const data = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '';
+  const cols = [
+    ['Etapa', i=>NOME_ETAPA[i.stage]], ['Ideia', i=>i.title], ['Dor', i=>i.pain], ['Para quem', i=>i.audience],
+    ['O que seria o produto', i=>i.solution], ['Formato', i=>FORMATOS[i.format]], ['Esforço', i=>ESFORCOS[i.effort]],
+    ['Clientes diferentes', i=>i.clients_count], ['Reuniões', i=>i.meetings_count], ['Última vez', i=>data(i.last_seen)],
+    ['Origem', i=>(ORIGENS[i.origin]||ORIGENS.manual)[0]], ['Favorita', i=>i.favorite], ['Entrou em', i=>data(i.captured_date)], ['Anotações', i=>i.notes]];
+  const cel = v => { let s = v==null ? '' : v===true ? 'sim' : v===false ? 'não' : String(v);
+    if(/^[=+\-@]/.test(s)) s = "'"+s;                       // evita fórmula ao abrir na planilha
+    return '"'+s.replace(/"/g,'""')+'"'; };
+  const linhas = [cols.map(c=>cel(c[0])).join(';')].concat(list.map(i=>cols.map(c=>cel(c[1](i))).join(';')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿'+linhas.join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = `ideias_de_produto_${todayISO()}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+  showToast('Arquivo baixado');
+}
+</script>
+</body>
+</html>
