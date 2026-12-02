@@ -282,6 +282,15 @@ const temLink = i => /^https:\/\//.test(i.source_url || '');
 const ROTULO_LINK = i => ehRadar(i) ? 'Abrir a fonte da novidade' : 'Abrir o post original';
 const ehReels = i => i.chosen_format === 'reels';
 const SELO_RADAR ='<span class="badge bg-purple" title="Veio do Radar IA">Radar IA</span>';
+// Cartões com dia de postar (sql/59): o selo fica vermelho quando a data já chegou e a peça não está pronta.
+function hojeSP(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date()); }
+function seloData(i){
+  if(!i.post_date) return '';
+  const [a,m,d] = i.post_date.split('-');
+  const feito = ['pronto','postado','nao_fazer'].includes(i.stage);
+  const cor = feito ? 'bg-gray' : (i.post_date <= hojeSP() ? 'bg-red' : 'bg-amber');
+  return `<span class="badge ${cor}" title="Dia de postar, pela Central de conteúdo">Postar ${d}/${m}${a!==hojeSP().slice(0,4)?'/'+a:''}</span>`;
+}
 let soRadar = false;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
@@ -479,7 +488,10 @@ const ETAPAS = [
   {id:'nao_fazer',     label:'Não vou fazer',      cor:'#6E7681', dica:'Guardado, fora do caminho.'},
 ];
 const NOME_ETAPA = Object.fromEntries(ETAPAS.map(e=>[e.id, e.label]));
-const DESTINOS = {extra:'Conteúdo extra', proximo_mes:'Calendário do mês seguinte'};
+const DESTINOS = {extra:'Conteúdo extra', proximo_mes:'Calendário do mês seguinte', calendario:'Calendário, com data'};
+const DESTINO_CURTO = {extra:'Extra', proximo_mes:'Mês seguinte', calendario:'Calendário'};
+// Na escolha do destino, "Calendário, com data" só aparece para quem já veio da Central.
+const destinosDe = i => i.post_date ? DESTINOS : {extra:DESTINOS.extra, proximo_mes:DESTINOS.proximo_mes};
 
 function lerVisao(){ try{ return localStorage.getItem('salvos_visao') || 'quadro' }catch(e){ return 'quadro' } }
 function setView(v){ view = v; try{ localStorage.setItem('salvos_visao', v) }catch(e){} pagina = 1; render(); }
@@ -528,7 +540,7 @@ function renderBoard(){
   const list = doQuadro();
   document.getElementById('sv-board').innerHTML = ETAPAS.map(e=>{
     const col = list.filter(i=>i.stage===e.id)
-      .sort((a,b)=> (ehRadar(b)-ehRadar(a)) || (b.favorite-a.favorite) || ((b.fit||0)-(a.fit||0)) || (a.captured_date<b.captured_date?1:-1));
+      .sort((a,b)=> ((a.post_date||'9999')<(b.post_date||'9999')?-1:(a.post_date||'9999')>(b.post_date||'9999')?1:0) || (ehRadar(b)-ehRadar(a)) || (b.favorite-a.favorite) || ((b.fit||0)-(a.fit||0)) || (a.captured_date<b.captured_date?1:-1));
     return `<section class="kb-col" aria-label="${e.label}">
       <div class="kb-hd"><span class="kb-dot" style="background:${e.cor}"></span><span class="kb-title">${e.label}</span><span class="kb-sum">${col.length}</span></div>
       ${e.dica?`<div class="kb-hint">${e.dica}</div>`:''}
@@ -546,7 +558,7 @@ function miniCard(i){
     <span class="kc-tags">
       ${ehRadar(i)?SELO_RADAR:''}
       ${fmt?`<span class="badge ${i.chosen_format?'bg-green':'bg-gray'}">${FORMATOS[fmt]||escapeHtml(fmt)}</span>`:''}
-      ${i.destino?`<span class="badge bg-blue">${i.destino==='extra'?'Extra':'Mês seguinte'}</span>`:''}
+      ${seloData(i) || (i.destino?`<span class="badge bg-blue">${DESTINO_CURTO[i.destino]||''}</span>`:'')}
       ${i.favorite?'<span class="kc-star" title="Favorita">★</span>':''}
     </span>
     <span class="kb-card-title" style="display:block">${escapeHtml(i.idea_title || 'Link aguardando análise')}</span>
@@ -640,7 +652,7 @@ function desenharCartao(){
     corpo = `<div class="dt-sec">Dois esboços para você escolher</div>
       <div class="dt-two">${sk('Como Reels', i.sketch_reels)}${sk('Como carrossel', i.sketch_carrossel)}</div>
       <div class="dt-sec">Formato</div>${escolha('dt-fmt', {reels:'Reels', carrossel:'Carrossel'}, fmt)}
-      <div class="dt-sec">Onde encaixar</div>${escolha('dt-dest', DESTINOS, i.destino)}
+      <div class="dt-sec">Onde encaixar</div>${escolha('dt-dest', destinosDe(i), i.destino)}
       <div class="f-err" id="err-dt-escolha" role="alert"></div>`;
     acoes = i.stage==='quero_fazer'
       ? `<div class="note-box" style="flex:1 1 100%">Na fila do motor. O texto chega na próxima rodada, de segunda a sexta de manhã.</div>
@@ -701,6 +713,7 @@ function desenharCartao(){
       <span class="badge bg-gray">${NOME_ETAPA[i.stage]||''}</span>
       ${fmt?`<span class="badge bg-green">${FORMATOS[fmt]}</span>`:''}
       ${i.destino?`<span class="badge bg-blue">${DESTINOS[i.destino]}</span>`:''}
+      ${seloData(i)}
       ${i.fit?`<span class="sv-fit" title="Aderência ao seu posicionamento: ${i.fit} de 5">${'★'.repeat(i.fit)}${'☆'.repeat(5-i.fit)}</span>`:''}
       ${ehRadar(i)?SELO_RADAR:''}
       <span class="sv-meta">${i.creator?esc(i.creator):''}${temLink(i)?`${i.creator?' · ':''}<a class="sv-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">${ehRadar(i)?'fonte':'post original'}</a>`:''}</span>
