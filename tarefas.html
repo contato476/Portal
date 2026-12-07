@@ -118,6 +118,7 @@
     <button type="button" class="tsubs-voltar" id="t-sub-back" style="display:none">← Voltar para a tarefa principal</button>
     <div id="t-subs-box" class="tsubs" style="display:none"></div>
     <div id="t-rev-note" class="note-box warn" style="display:none;margin-bottom:14px"></div>
+    <div id="t-anexos-box" class="tsubs anx"></div>
     <div class="modal-footer">
       <button class="btn btn-danger" id="btn-del-task" style="margin-right:auto;display:none" onclick="deleteTask()">Excluir</button>
       <button class="btn btn-ghost" onclick="closeModal('modal-task')">Cancelar</button>
@@ -133,6 +134,7 @@
 <script src="assets/timer.js"></script>
 <script src="assets/automations.js"></script>
 <script src="assets/kanban-tarefas.js"></script>
+<script src="assets/anexos-tarefas.js"></script>
 <script>
 let allTasks = [];       // só as tarefas PRINCIPAIS (parent_task_id nulo)
 let allSubs = [];        // as subtarefas, à parte (ver loadAll)
@@ -170,6 +172,8 @@ async function loadAll(){
     // acima; isto é só para a linha saber dizer "isto é o ajuste #3" e
     // mandar o cronômetro para o lugar certo.
     sb.from('revision_requests').select('id,number,title,project_id,is_billable,task_id').not('task_id','is',null),
+    // Quantos anexos cada tarefa tem, para o clipe do cartão (sql/66).
+    anxCarregarContagem(),
   ]);
   if(tasksRes.error){
     document.getElementById('tasks-container').innerHTML = isMissingTable(tasksRes.error)?SQL_HINT:'<div class="empty">Erro: '+escapeHtml(tasksRes.error.message)+'</div>';
@@ -373,6 +377,7 @@ function taskRow(t, today){
       <div class="li-sub">${subParts.join(' · ')||'Sem prazo'}</div>
     </div>
     ${subs.length?`<span class="sub-count">${feitas}/${subs.length}</span>`:''}
+    ${anxSelo(t.id)}
     ${done?'':PRIORITY_BADGE[t.priority]||''}
     <div class="li-actions">
       <button class="play-btn" title="${rev?'Cronometrar este ajuste':'Cronometrar esta tarefa'}"
@@ -440,6 +445,7 @@ function openNewTask(status){
   document.getElementById('t-status').value = status || 'pendente';
   document.getElementById('t-sub-back').style.display = 'none';
   kbSubsNaJanela(null);
+  anxAbrir(null);
   openModal('modal-task');
 }
 
@@ -493,6 +499,9 @@ function openEditTask(id){
     onOpen: openEditTask,
     onAdd : openNewSubtask,
   });
+  // Só redesenha (o clipe do cartão). Recarregar tudo aqui apagaria o que
+  // ela já mudou no formulário aberto.
+  anxAbrir(id, {aoMudar: renderAtual});
   openModal('modal-task');
 }
 
@@ -517,14 +526,22 @@ async function saveTask(){
   };
   const btn = document.getElementById('btn-save-task');
   btn.disabled = true;
-  const {error} = editingTaskId
-    ? await sb.from('tasks').update(payload).eq('id',editingTaskId)
-    : await sb.from('tasks').insert(payload);
+  // Na criação pedimos o id de volta: é ele que liga os anexos à tarefa.
+  let error, novoId = null;
+  if(editingTaskId){
+    ({error} = await sb.from('tasks').update(payload).eq('id',editingTaskId));
+  } else {
+    const r = await sb.from('tasks').insert(payload).select('id').single();
+    error = r.error; novoId = r.data?.id || null;
+  }
+  if(error){btn.disabled = false;showToast('Erro: '+error.message, true);return}
+  // Anexos escolhidos antes de salvar sobem agora, já com o id da tarefa.
+  const falhas = novoId ? await anxEnviarPendentes(novoId) : 0;
   btn.disabled = false;
-  if(error){showToast('Erro: '+error.message, true);return}
   if(newTaskParentId) expandedTasks.add(newTaskParentId);
   closeModal('modal-task');
-  showToast(editingTaskId?'Tarefa atualizada ✓':'Tarefa criada ✓');
+  if(falhas) showToast(`Tarefa criada, mas ${falhas} ${falhas===1?'anexo não subiu':'anexos não subiram'}. Abra a tarefa e anexe de novo.`, true);
+  else showToast(editingTaskId?'Tarefa atualizada ✓':'Tarefa criada ✓');
   loadAll();
 }
 
@@ -554,6 +571,7 @@ async function deleteTask(){
   if(error){showToast('Erro: '+error.message, true);return}
   closeModal('modal-task');
   showToast(rev ? 'Ajuste tirado do quadro' : 'Tarefa excluída');
+  anxVarrerLixo();   // apaga do armazenamento os arquivos da tarefa excluída
   loadAll();
 }
 </script>

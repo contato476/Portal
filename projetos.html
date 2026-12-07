@@ -255,6 +255,7 @@
     <button type="button" class="tsubs-voltar" id="t-sub-back" style="display:none">← Voltar para a tarefa principal</button>
     <div id="t-subs-box" class="tsubs" style="display:none"></div>
     <div id="t-rev-note" class="note-box warn" style="display:none;margin-bottom:14px"></div>
+    <div id="t-anexos-box" class="tsubs anx"></div>
     <div class="modal-footer">
       <button class="btn btn-danger" id="btn-del-task" style="margin-right:auto;display:none" onclick="deleteTask()">Excluir</button>
       <button class="btn btn-ghost" onclick="closeModal('modal-task')">Cancelar</button>
@@ -382,6 +383,7 @@
 <script src="assets/timer.js"></script>
 <script src="assets/automations.js"></script>
 <script src="assets/kanban-tarefas.js"></script>
+<script src="assets/anexos-tarefas.js"></script>
 <script>
 /* ════════════════════════════════════════════════════════════════════
    PROJETOS — visão geral (lista / kanban / timeline), subtarefas,
@@ -489,6 +491,8 @@ async function loadAll(){
     sb.from('crm_contacts').select('id,name,company'),
     // Pedidos que os clientes mandaram pelo portal (sql/12).
     sb.from('client_requests').select('*').order('created_at',{ascending:false}),
+    // Quantos anexos cada tarefa tem, para o clipe do cartão (sql/66).
+    anxCarregarContagem(),
   ]);
 
   if(projRes.error){
@@ -1406,6 +1410,7 @@ function openNewTask(projectId, parentId, status){
   document.getElementById('t-project').disabled = !!parentId;
   document.getElementById('t-sub-back').style.display = 'none';
   kbSubsNaJanela(null);
+  anxAbrir(null);
   openModal('modal-task');
 }
 
@@ -1448,6 +1453,9 @@ function openEditTask(id){
     onOpen: openEditTask,
     onAdd : pid => openNewTask('', pid),
   });
+  // Só redesenha (o clipe do cartão). Recarregar tudo aqui apagaria o que
+  // ela já mudou no formulário aberto.
+  anxAbrir(id, {aoMudar: renderAll});
   openModal('modal-task');
 }
 
@@ -1474,14 +1482,22 @@ async function saveTask(){
   };
   const btn = document.getElementById('btn-save-task');
   btn.disabled = true;
-  const {error} = editingTaskId
-    ? await sb.from('tasks').update(payload).eq('id', editingTaskId)
-    : await sb.from('tasks').insert(payload);
+  // Na criação pedimos o id de volta: é ele que liga os anexos à tarefa.
+  let error, novoId = null;
+  if(editingTaskId){
+    ({error} = await sb.from('tasks').update(payload).eq('id', editingTaskId));
+  } else {
+    const r = await sb.from('tasks').insert(payload).select('id').single();
+    error = r.error; novoId = r.data?.id || null;
+  }
+  if(error){ btn.disabled = false; showToast('Erro: '+error.message, true); return }
+  // Anexos escolhidos antes de salvar sobem agora, já com o id da tarefa.
+  const falhas = novoId ? await anxEnviarPendentes(novoId) : 0;
   btn.disabled = false;
-  if(error){ showToast('Erro: '+error.message, true); return }
   if(newTaskParentId) expandedTasks.add(newTaskParentId);
   closeModal('modal-task');
-  showToast(editingTaskId?'Tarefa atualizada ✓':'Tarefa criada ✓');
+  if(falhas) showToast(`Tarefa criada, mas ${falhas} ${falhas===1?'anexo não subiu':'anexos não subiram'}. Abra a tarefa e anexe de novo.`, true);
+  else showToast(editingTaskId?'Tarefa atualizada ✓':'Tarefa criada ✓');
   await loadAll();
   if(detailProjectId) switchPTab('tarefas');
 }
@@ -1516,6 +1532,7 @@ async function deleteTask(){
   if(error){ showToast('Erro: '+error.message, true); return }
   closeModal('modal-task');
   showToast(rev ? 'Ajuste tirado do quadro' : 'Tarefa excluída');
+  anxVarrerLixo();   // apaga do armazenamento os arquivos da tarefa excluída
   await loadAll();
   if(detailProjectId) switchPTab('tarefas');
 }

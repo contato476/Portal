@@ -231,6 +231,37 @@ button.task-check{background:none;padding:0;font-family:inherit}
 .tsubs .tk-subdate{font-size:11.5px}
 .tsubs-vazio{font-size:12.5px;color:var(--text3);padding:4px 0}
 .tsubs-voltar{background:none;border:0;color:var(--green2);font-family:inherit;font-size:12.5px;cursor:pointer;padding:0;margin:-6px 0 14px}
+/* Anexos da tarefa (assets/anexos-tarefas.js) */
+.anx{transition:border-color .15s,background .15s}
+.anx.solte{border-color:var(--green2);border-style:dashed;background:rgba(34,160,96,.08)}
+.anx-tit{display:inline-flex;align-items:center;gap:6px}
+.anx-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.anx-item{min-width:0;display:flex;flex-direction:column;gap:4px}
+.anx-thumb{display:block;width:100%;aspect-ratio:1;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--dark2);overflow:hidden;cursor:zoom-in;color:var(--text2)}
+.anx-thumb:hover{border-color:var(--border2)}
+.anx-thumb.fila{cursor:default;opacity:.7;border-style:dashed}
+.anx-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.anx-pdf{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10.5px;letter-spacing:.06em;color:var(--text2)}
+.anx-rod{display:flex;align-items:center;gap:4px;min-width:0}
+.anx-nome{flex:1;min-width:0;font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.anx-x{flex-shrink:0;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-radius:6px;color:var(--text3);cursor:pointer}
+.anx-x:hover{color:var(--red);background:var(--red-l)}
+.anx-status{font-size:12px;color:var(--text2)}
+.anx-acoes{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.anx-btn{display:inline-flex;align-items:center;gap:6px}
+.anx-dica{font-size:11.5px;color:var(--text3);flex:1;min-width:180px}
+.anx-thumb:focus-visible,.anx-x:focus-visible,.anx-btn:focus-visible{outline:2px solid var(--green2);outline-offset:2px}
+.anx-selo{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--text2);background:var(--dark2);border-radius:20px;padding:2px 7px}
+.anx-luz{display:none;position:fixed;inset:0;z-index:300;background:rgba(13,17,23,.94);flex-direction:column;align-items:center;gap:12px;padding:16px}
+.anx-luz.open{display:flex}
+.anx-luz-barra{display:flex;align-items:center;gap:8px;width:100%;max-width:1100px}
+.anx-luz-nome{flex:1;min-width:0;font-size:13px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.anx-luz img{max-width:100%;max-height:calc(100vh - 90px);object-fit:contain;border-radius:8px;border:1px solid var(--border)}
+@media (max-width:640px){
+  .anx-x{width:44px;height:44px}
+  .anx-btn,.anx-luz .btn{min-height:44px}
+  .anx-grade{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+}
 @media (max-width:640px){
   .tk-subrow{padding:9px 3px}
   .tk-subrow .task-check{width:20px;height:20px}

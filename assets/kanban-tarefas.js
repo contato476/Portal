@@ -163,6 +163,7 @@ function kbTaskCard(t, hoje){
             ${PRIORITY_BADGE[t.priority||'media']||''}
             ${rev?`<span class="badge bg-amber" title="Pedido de ajuste do cliente">Ajuste #${rev.number||'?'}</span>`:''}
             ${rev&&rev.is_billable?'<span class="badge bg-red" title="Fora do escopo — é cobrável">fora do escopo</span>':''}
+            ${typeof anxSelo==='function' ? anxSelo(t.id) : ''}
             ${subs.length?`<button type="button" class="tk-sub tk-sub-btn${_kbAbertos.has(t.id)?' open':''}" aria-expanded="${_kbAbertos.has(t.id)}"
                title="${_kbAbertos.has(t.id)?'Esconder':'Ver'} as subtarefas" onclick="event.stopPropagation();kbAlternarLista('${t.id}')"><span class="seta">▶</span>${feitas}/${subs.length} subtarefas</button>`:''}
             <button class="play-btn" title="${rev?'Cronometrar este ajuste':'Cronometrar esta tarefa'}" style="margin-left:auto"
