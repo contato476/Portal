@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Ajuda · Jenneffer Prazeres</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="assets/shared.css">
+<style>
+.aj-intro{font-size:13px;color:var(--text2);line-height:1.55;max-width:720px;margin:-4px 0 16px}
+.aj-busca{max-width:420px;margin-bottom:18px;min-height:44px}
+.aj-mod{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin:22px 0 8px}
+.aj-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px}
+.aj-card summary{cursor:pointer;padding:14px 16px;font-size:14px;font-weight:600;color:var(--text);min-height:48px;display:flex;align-items:center;gap:10px;list-style:none}
+.aj-card summary::-webkit-details-marker{display:none}
+.aj-card summary::after{content:"+";margin-left:auto;color:var(--text3);font-weight:400;font-size:18px}
+.aj-card[open] summary::after{content:"−"}
+.aj-card summary:focus-visible{outline:2px solid var(--green2);outline-offset:2px;border-radius:var(--radius)}
+.aj-corpo{padding:0 16px 16px;font-size:13.5px;color:var(--text2);line-height:1.6;max-width:760px}
+.aj-corpo ol{margin:0;padding-left:20px}
+.aj-corpo li{margin-bottom:7px}
+.aj-corpo b{color:var(--text);font-weight:600}
+.aj-onde{display:inline-block;font-size:11.5px;color:var(--text3);margin-bottom:10px}
+.aj-onde a{color:#60A5FA;text-decoration:none}
+.aj-onde a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div id="app">
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-row">
+        <div class="sb-icon">⚡</div>
+        <div><div class="sb-name">Gestão</div><div class="sb-sub">Jenneffer Prazeres</div></div>
+      </div>
+    </div>
+    <nav class="sb-nav" id="sb-nav"></nav>
+    <div class="sb-footer">
+      <div class="sb-user">
+        <div class="sb-av" id="sb-av">J</div>
+        <div>
+          <div class="sb-user-name" id="sb-name">Admin</div>
+          <div class="sb-logout" onclick="doLogout()">Sair</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <div class="topbar"><div class="topbar-title">Ajuda</div></div>
+    <div class="main-content">
+      <p class="aj-intro">Manual de uso, por módulo. Digite uma palavra para achar o passo a passo.</p>
+      <label for="aj-q" style="position:absolute;left:-9999px">Buscar na ajuda</label>
+      <input class="form-input aj-busca" id="aj-q" type="search" placeholder="Buscar: ganho, aviso, WhatsApp, portal..." oninput="render()">
+      <div id="aj-lista"><div class="loading">Carregando...</div></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="assets/helpers.js"></script>
+<script src="assets/shared.js"></script>
+<script>
+// Cada item: módulo, título, onde fica (tela e link) e os passos. Para incluir
+// outro módulo, é só acrescentar itens nesta lista.
+const MANUAL = [
+  {mod:'Jornada automática', t:'O que acontece quando um negócio vai para Ganho', onde:['CRM, pipeline de IA','crm.html'], passos:[
+    'Vale para negócios de <b>Mentoria</b> e <b>Clube</b> no pipeline de IA. Arraste o negócio para <b>Ganho</b> (ou a venda chega sozinha pelo Asaas).',
+    'Na hora, o sistema cadastra a pessoa no portal Mãos na IA, copia os passos da jornada do produto com os prazos e marca o contato como cliente ativa.',
+    'A janela do ganho continua aparecendo para você confirmar o <b>financeiro</b> e a tarefa do <b>contrato</b>, porque a forma de pagamento muda de cliente para cliente.',
+    'Se o contato estiver sem e-mail, o cadastro no portal fica pendente. Complete o e-mail e use o botão <b>Ações do ganho</b> do negócio.',
+    'Cortesia não passa por aqui: convidada entra só pelo cadastro do portal, sem negócio e sem jornada.',
+  ]},
+  {mod:'Jornada automática', t:'Acompanhar a jornada de uma cliente', onde:['CRM, aba Jornada','crm.html'], passos:[
+    'Abra o CRM, escolha o pipeline de IA e clique na aba <b>Jornada</b>. Você vê cada cliente com o progresso, o próximo passo e os atrasados.',
+    'Clique na cliente para abrir o checklist. Marque um passo clicando no quadrado. Clicou sem querer? Clique de novo para reabrir.',
+    'Passos com a frase <b>Marca sozinho quando</b> são marcados pelo sistema quando aquilo acontece no portal (primeiro acesso, aula vista, encontro realizado, evolução registrada). Eles aparecem como "marcado pelo sistema".',
+    'Use <b>+ Passo só desta cliente</b> para um combinado que não está no modelo. O lápis muda o texto, o prazo e a mensagem só para ela.',
+    'Em <b>Linha do tempo</b>, no fim da janela, fica tudo o que aconteceu: ganho, cadastro no portal, passos concluídos e avisos.',
+  ]},
+  {mod:'Jornada automática', t:'Mandar a mensagem pronta pelo WhatsApp', onde:['CRM, aba Jornada, janela da cliente','crm.html'], passos:[
+    'Passo que tem mensagem mostra o botão <b>Abrir no WhatsApp com a mensagem</b>. O mesmo botão aparece nos avisos da linha do tempo.',
+    'Ao clicar, o WhatsApp abre na conversa da cliente com o texto já escrito, com o primeiro nome dela. Leia, ajuste se quiser e envie.',
+    '<b>Nada é enviado sozinho.</b> O sistema só deixa o texto pronto.',
+    'Se aparecer só o texto, sem botão, falta o WhatsApp no cadastro do contato. Preencha o telefone no CRM.',
+    'Depois de enviar, marque o passo como feito.',
+  ]},
+  {mod:'Jornada automática', t:'Avisos automáticos: atraso, portal e Clube perto do fim', onde:['Novidades e Tarefas','novidades.html'], passos:[
+    'Todo dia de manhã o sistema confere as jornadas. Se o agendamento falhar, a conferência acontece quando você abre o CRM.',
+    '<b>Jornada atrasada:</b> passo vencido há 2 dias. Sai um aviso por cliente, com a lista dos passos.',
+    '<b>Ainda não entrou no portal:</b> o link de acesso foi gerado há 3 dias e ela não entrou.',
+    '<b>Clube perto do fim:</b> faltam 30 dias para o acesso terminar. Hora de falar da renovação.',
+    'Cada aviso aparece em <b>Novidades</b> (etiqueta Jornada), vira uma <b>tarefa</b> de prioridade alta ligada ao negócio e entra na linha do tempo da cliente. O mesmo aviso nunca sai duas vezes.',
+    'Se você adiar o prazo de um passo, o aviso de atraso volta a valer para ele.',
+  ]},
+  {mod:'Jornada automática', t:'Mudar os passos, as mensagens e os avisos', onde:['Configurações, aba Jornada pós-venda','configuracoes.html'], passos:[
+    'Escolha o produto e clique no lápis do passo, ou em <b>+ Passo</b>.',
+    '<b>Prazo:</b> dias depois do ganho. <b>O que conclui este passo:</b> escolha o que acontece no portal para ele se marcar sozinho, ou deixe manual.',
+    '<b>A cliente vê este passo no portal:</b> marque para ele aparecer no bloco "Sua jornada" dela, com o texto do campo "Como aparece para ela". Prazo e "Como fazer" nunca aparecem para a cliente.',
+    '<b>Mensagem pronta:</b> escreva o texto do WhatsApp. Use {nome} para o primeiro nome dela e {portal} para o endereço do portal.',
+    'No cartão <b>Avisos automáticos</b>, ligue ou desligue cada aviso, mude os dias e o texto, e clique em Salvar. No aviso do Clube, {data} é o último dia de acesso.',
+    'Mudança no modelo vale para as próximas clientes. Quem já está na jornada guarda os passos do dia em que entrou.',
+  ]},
+  {mod:'Jornada automática', t:'O que a cliente vê no portal', onde:['Portal Mãos na IA, tela Início','https://mentoria.jpgestaodescomplicada.com'], passos:[
+    'No Início do portal ela vê o bloco <b>Sua jornada</b>: as etapas marcadas como visíveis, onde ela está e o botão do próximo passo.',
+    'As etapas se completam sozinhas conforme ela usa o portal e você marca os encontros como realizados.',
+    'Para ver como está para uma cliente, entre no portal como admin e use o <b>Ver como</b>.',
+    'Quem entrou por cortesia não tem jornada, então o bloco não aparece para ela.',
+  ]},
+];
+
+window.addEventListener('DOMContentLoaded', () => { renderSidebar('ajuda'); requireAdmin(render); });
+
+function semAcento(s){ return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+
+function render(){
+  const q = semAcento(document.getElementById('aj-q').value.trim());
+  const lista = MANUAL.filter(i => !q || semAcento(i.mod+' '+i.t+' '+i.onde[0]+' '+i.passos.join(' ').replace(/<[^>]+>/g,'')).includes(q));
+  const el = document.getElementById('aj-lista');
+  if(!lista.length){ el.innerHTML = '<div class="empty">Nada encontrado para essa busca. Tente outra palavra, como "ganho" ou "aviso".</div>'; return; }
+  let mod = '';
+  el.innerHTML = lista.map(i => {
+    const cab = i.mod!==mod ? `<h2 class="aj-mod">${escapeHtml(i.mod)}</h2>` : ''; mod = i.mod;
+    return `${cab}<details class="aj-card"${q?' open':''}><summary>${escapeHtml(i.t)}</summary>
+      <div class="aj-corpo"><span class="aj-onde">Onde fica: <a href="${escapeHtml(i.onde[1])}"${i.onde[1].startsWith('http')?' target="_blank" rel="noopener"':''}>${escapeHtml(i.onde[0])}</a></span>
+      <ol>${i.passos.map(p=>`<li>${p}</li>`).join('')}</ol></div></details>`;
+  }).join('');
+}
+</script>
+</body>
+</html>

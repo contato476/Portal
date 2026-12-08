@@ -70,6 +70,7 @@ const GESTAO_MODULES = [
   {id:'salvos',      href:'salvos.html',      label:'Salvos',      ready:true, icon:'<path d="M19 21l-7-4-7 4V5a2 2 0 012-2h10a2 2 0 012 2z" stroke-width="1.8"/>'},
   {id:'produtos',    href:'produtos.html',    label:'Ideias de produto', ready:true, icon:'<path d="M9 18h6" stroke-width="1.8"/><path d="M10 22h4" stroke-width="1.8"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0018 8 6 6 0 006 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 018.91 14" stroke-width="1.8"/>'},
   {id:'configuracoes', href:'configuracoes.html', label:'Configurações', ready:true, icon:'<path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke-width="1.8"/>'},
+  {id:'ajuda',       href:'ajuda.html',       label:'Ajuda',       ready:true, icon:'<circle cx="12" cy="12" r="9" stroke-width="1.8"/><path d="M9.1 9a3 3 0 015.8 1c0 2-3 2.5-3 4.5" stroke-width="1.8"/><line x1="12" y1="17.5" x2="12" y2="17.6" stroke-width="2.2"/>'},
 ];
 
 function renderSidebar(activeId){
