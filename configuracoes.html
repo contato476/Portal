@@ -223,6 +223,14 @@
       <div class="cf-hint">Quando isso acontece no portal, o passo é marcado sozinho na jornada. Vale para as próximas clientes.</div></div>
     <div class="form-group" id="ps-num-box" style="display:none"><label class="form-label" for="ps-num" id="ps-num-lbl">Quantas</label>
       <input class="form-input" id="ps-num" type="number" min="1" max="99" step="1" value="1"></div>
+    <div class="form-group">
+      <label style="display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer"><input type="checkbox" id="ps-visivel" onchange="psVisivelMudou()"> A cliente vê este passo no portal</label>
+      <div id="ps-cliente-box" style="display:none">
+        <label class="form-label" for="ps-cliente">Como aparece para ela</label>
+        <input class="form-input" id="ps-cliente" maxlength="140" placeholder="Ex.: Primeiro acesso ao portal">
+        <div class="cf-hint">Em branco, ela vê o mesmo texto de "O que fazer". Prazo e "Como fazer" nunca aparecem para ela.</div>
+      </div>
+    </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal('modal-passo')">Cancelar</button>
       <button class="btn btn-primary" id="btn-passo" onclick="salvarPasso()">Salvar</button>
@@ -521,7 +529,7 @@ function renderJornada(){
   el.innerHTML = lista.map((s,i)=>`<div class="cf-row${s.arquivado_em?' arq':''}">
       <span class="cf-num">${i+1}</span>
       <div class="cf-main">
-        <div class="cf-name">${escapeHtml(s.titulo)} ${s.arquivado_em?'<span class="badge bg-gray">Arquivado</span>':''}</div>
+        <div class="cf-name">${escapeHtml(s.titulo)} ${s.arquivado_em?'<span class="badge bg-gray">Arquivado</span>':''}${s.visivel_cliente?' <span class="badge bg-green" title="A cliente vê este passo no portal">No portal</span>':''}</div>
         <div class="cf-sub">${s.dias? 'Até '+s.dias+' dia'+(s.dias===1?'':'s')+' depois do ganho' : 'No dia do ganho'}${s.conclui && s.conclui!=='manual' ? ' · marca sozinho: '+escapeHtml(textoConclui(s)) : ''}${s.descricao?' · '+escapeHtml(s.descricao):''}</div>
       </div>
       <div class="cf-acts">
@@ -544,7 +552,10 @@ function abrirPasso(id){
   document.getElementById('ps-dias').value = s ? s.dias : 0;
   document.getElementById('ps-conclui').value = s?.conclui || 'manual';
   document.getElementById('ps-num').value = s?.conclui_num || 1;
+  document.getElementById('ps-visivel').checked = !!s?.visivel_cliente;
+  document.getElementById('ps-cliente').value = s?.titulo_cliente || '';
   psConcluiMudou();
+  psVisivelMudou();
   openModal('modal-passo');
   document.getElementById('ps-titulo').focus();
 }
@@ -555,6 +566,10 @@ function psConcluiMudou(){
   const rot = PS_NUM_ROTULO[document.getElementById('ps-conclui').value];
   document.getElementById('ps-num-box').style.display = rot ? '' : 'none';
   if(rot) document.getElementById('ps-num-lbl').textContent = rot;
+}
+
+function psVisivelMudou(){
+  document.getElementById('ps-cliente-box').style.display = document.getElementById('ps-visivel').checked ? '' : 'none';
 }
 
 // Frase curta para a lista de passos.
@@ -587,6 +602,15 @@ async function salvarPasso(){
     payload.conclui_num = PS_NUM_ROTULO[conclui] ? num : 1;
   } else if(conclui!=='manual'){
     showToast('Para usar "o que conclui", rode antes o sql/71 no Supabase',true); return;
+  }
+  // "A cliente vê" só entra depois do sql/72.
+  const visivel = document.getElementById('ps-visivel').checked;
+  const temVisivel = passos.length ? ('visivel_cliente' in passos[0]) : true;
+  if(temVisivel){
+    payload.visivel_cliente = visivel;
+    payload.titulo_cliente = visivel ? (document.getElementById('ps-cliente').value.trim()||null) : null;
+  } else if(visivel){
+    showToast('Para mostrar passos no portal, rode antes o sql/72 no Supabase',true); return;
   }
   const btn = document.getElementById('btn-passo'); btn.disabled = true;
   const {error} = editPasso
