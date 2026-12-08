@@ -209,6 +209,20 @@
     <div class="form-group"><label class="form-label" for="ps-desc">Como fazer</label><textarea class="form-input" id="ps-desc" maxlength="1000" placeholder="Link, texto pronto ou detalhe"></textarea></div>
     <div class="form-group"><label class="form-label" for="ps-dias">Prazo (dias depois do ganho)</label><input class="form-input" id="ps-dias" type="number" min="0" max="365" step="1" value="0">
       <div class="cf-hint">0 = no mesmo dia do ganho.</div></div>
+    <div class="form-group"><label class="form-label" for="ps-conclui">O que conclui este passo</label>
+      <select class="form-input form-select" id="ps-conclui" onchange="psConcluiMudou()">
+        <option value="manual">Eu marco à mão</option>
+        <option value="acesso_gerado">Link de acesso ao portal gerado</option>
+        <option value="primeiro_acesso">Ela entrou no portal pela primeira vez</option>
+        <option value="aulas_vistas">Ela marcou aulas como vistas</option>
+        <option value="encontro_agendado">Encontro com data marcada no portal</option>
+        <option value="encontro_realizado">Encontro marcado como realizado</option>
+        <option value="tarefas_concluidas">Ela concluiu tarefas no portal</option>
+        <option value="checkin">Ela registrou a evolução no portal</option>
+      </select>
+      <div class="cf-hint">Quando isso acontece no portal, o passo é marcado sozinho na jornada. Vale para as próximas clientes.</div></div>
+    <div class="form-group" id="ps-num-box" style="display:none"><label class="form-label" for="ps-num" id="ps-num-lbl">Quantas</label>
+      <input class="form-input" id="ps-num" type="number" min="1" max="99" step="1" value="1"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal('modal-passo')">Cancelar</button>
       <button class="btn btn-primary" id="btn-passo" onclick="salvarPasso()">Salvar</button>
@@ -508,7 +522,7 @@ function renderJornada(){
       <span class="cf-num">${i+1}</span>
       <div class="cf-main">
         <div class="cf-name">${escapeHtml(s.titulo)} ${s.arquivado_em?'<span class="badge bg-gray">Arquivado</span>':''}</div>
-        <div class="cf-sub">${s.dias? 'Até '+s.dias+' dia'+(s.dias===1?'':'s')+' depois do ganho' : 'No dia do ganho'}${s.descricao?' · '+escapeHtml(s.descricao):''}</div>
+        <div class="cf-sub">${s.dias? 'Até '+s.dias+' dia'+(s.dias===1?'':'s')+' depois do ganho' : 'No dia do ganho'}${s.conclui && s.conclui!=='manual' ? ' · marca sozinho: '+escapeHtml(textoConclui(s)) : ''}${s.descricao?' · '+escapeHtml(s.descricao):''}</div>
       </div>
       <div class="cf-acts">
         ${botao('up','Subir','mover(\'crm_jornada_passos\',passosDoProduto(),\''+s.id+'\',-1)', i===0)}
@@ -528,8 +542,33 @@ function abrirPasso(id){
   document.getElementById('ps-titulo').value = s?.titulo || '';
   document.getElementById('ps-desc').value = s?.descricao || '';
   document.getElementById('ps-dias').value = s ? s.dias : 0;
+  document.getElementById('ps-conclui').value = s?.conclui || 'manual';
+  document.getElementById('ps-num').value = s?.conclui_num || 1;
+  psConcluiMudou();
   openModal('modal-passo');
   document.getElementById('ps-titulo').focus();
+}
+
+// O número só aparece quando faz sentido: qual encontro, ou quantas aulas, tarefas ou registros.
+const PS_NUM_ROTULO = {aulas_vistas:'Quantas aulas', encontro_agendado:'Qual encontro (número)', encontro_realizado:'Qual encontro (número)', tarefas_concluidas:'Quantas tarefas', checkin:'Quantos registros'};
+function psConcluiMudou(){
+  const rot = PS_NUM_ROTULO[document.getElementById('ps-conclui').value];
+  document.getElementById('ps-num-box').style.display = rot ? '' : 'none';
+  if(rot) document.getElementById('ps-num-lbl').textContent = rot;
+}
+
+// Frase curta para a lista de passos.
+function textoConclui(s){
+  const n = s.conclui_num || 1;
+  return ({
+    acesso_gerado: 'link de acesso gerado',
+    primeiro_acesso: 'primeira entrada no portal',
+    aulas_vistas: n===1 ? '1 aula vista' : n+' aulas vistas',
+    encontro_agendado: 'encontro '+n+' com data',
+    encontro_realizado: 'encontro '+n+' realizado',
+    tarefas_concluidas: n===1 ? '1 tarefa concluída' : n+' tarefas concluídas',
+    checkin: n===1 ? 'registro de evolução' : n+' registros de evolução',
+  })[s.conclui] || '';
 }
 
 async function salvarPasso(){
@@ -538,6 +577,17 @@ async function salvarPasso(){
   const dias = parseInt(document.getElementById('ps-dias').value);
   if(isNaN(dias) || dias<0){ showToast('O prazo precisa ser 0 ou mais dias',true); return; }
   const payload = {titulo, descricao: document.getElementById('ps-desc').value.trim()||null, dias};
+  // "O que conclui" só entra depois do sql/71 (antes dele a coluna não existe).
+  const conclui = document.getElementById('ps-conclui').value;
+  const temConclui = passos.length ? ('conclui' in passos[0]) : true;
+  if(temConclui){
+    const num = parseInt(document.getElementById('ps-num').value);
+    if(PS_NUM_ROTULO[conclui] && (isNaN(num) || num<1 || num>99)){ showToast('Informe um número de 1 a 99',true); return; }
+    payload.conclui = conclui;
+    payload.conclui_num = PS_NUM_ROTULO[conclui] ? num : 1;
+  } else if(conclui!=='manual'){
+    showToast('Para usar "o que conclui", rode antes o sql/71 no Supabase',true); return;
+  }
   const btn = document.getElementById('btn-passo'); btn.disabled = true;
   const {error} = editPasso
     ? await sb.from('crm_jornada_passos').update(payload).eq('id',editPasso)

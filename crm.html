@@ -1075,7 +1075,9 @@ async function abrirGanho(dealId){
   // Portal
   const bloco = document.getElementById('gn-portal-bloco');
   bloco.style.display = gnMembros===null ? 'none' : '';
-  document.getElementById('gn-pt-on').checked = !!produto?.portal_tipo && gnMembros!==null;
+  // Com o sql/71, o banco já cadastra no portal na hora do ganho (deal.membro_id).
+  // A caixa só vem marcada quando ainda falta o cadastro (ex.: contato sem e-mail).
+  document.getElementById('gn-pt-on').checked = !!produto?.portal_tipo && gnMembros!==null && !deal.membro_id;
   document.getElementById('gn-pt-nome').value = contato?.name || nome;
   document.getElementById('gn-pt-email').value = contato?.email || '';
   document.getElementById('gn-pt-whats').value = contato?.phone || '';
@@ -1187,15 +1189,26 @@ function gnPlanos(atual){
 function gnClubeAte(){
   const ini = document.getElementById('gn-pt-inicio').value || todayISO();
   const m = parseInt(document.getElementById('gn-pt-meses').value)||0;
-  document.getElementById('gn-pt-ate').textContent = m>0 ? 'Acesso ao Clube até ' + fmtDateShort(addMonthsISO(ini, m)) + '.' : 'Sem acesso ao Clube.';
+  document.getElementById('gn-pt-ate').textContent = m>0 ? 'Acesso ao Clube até ' + fmtDateShort(clubeAte(ini, m)) + '.' : 'Sem acesso ao Clube.';
+}
+
+// Último dia de acesso ao Clube: início + meses, menos um dia (mesma conta do
+// portal e do banco). Sem meses, a data fica na véspera: sem acesso.
+function clubeAte(inicio, meses){
+  return addDaysISO(meses>0 ? addMonthsISO(inicio, meses) : inicio, -1);
 }
 
 function gnConferirPortal(){
   const email = document.getElementById('gn-pt-email').value.trim().toLowerCase();
-  const m = email && gnMembros ? gnMembros.find(x=>(x.email||'').toLowerCase()===email) : null;
+  // Quem o banco já ligou a este negócio vale mais do que a busca pelo e-mail.
+  const ligada = gn && gn.deal.membro_id && gnMembros ? gnMembros.find(x=>x.id===gn.deal.membro_id) : null;
+  const m = ligada || (email && gnMembros ? gnMembros.find(x=>(x.email||'').toLowerCase()===email) : null);
   if(gn) gn.membro = m || null;
-  document.getElementById('gn-pt-aviso').textContent = m
-    ? `Já cadastrada no portal${m.clube_ate?' (Clube até '+fmtDateShort(m.clube_ate)+')':''}. Confirmar atualiza o plano e o acesso.`
+  const ate = m && m.clube_ate ? ' (Clube até '+fmtDateShort(m.clube_ate)+')' : '';
+  document.getElementById('gn-pt-aviso').textContent =
+    ligada ? `O sistema já cadastrou no portal${ate}. Marque só se quiser ajustar o plano ou o acesso.`
+    : m ? `Já cadastrada no portal${ate}. Confirmar atualiza o plano e o acesso.`
+    : (gn && gn.produto?.portal_tipo && !email) ? 'Falta o e-mail para criar o acesso ao portal.'
     : '';
 }
 
@@ -1262,25 +1275,29 @@ async function confirmarGanho(){
       negocio: document.getElementById('gn-pt-negocio').value.trim()||null,
       tipo, plano: document.getElementById('gn-pt-plano').value,
       status:'ativa', inicio,
-      clube_ate: meses>0 ? addMonthsISO(inicio, meses) : null,
+      clube_ate: clubeAte(inicio, meses),
       arquivado_em: null,
     };
     if(tipo==='mentorada') reg.total_encontros = parseInt(document.getElementById('gn-pt-encontros').value)||0;
-    const {error} = gn.membro
-      ? await sb.from('mn_membros').update(reg).eq('id', gn.membro.id)
-      : await sb.from('mn_membros').insert(reg);
+    const {data: salvo, error} = gn.membro
+      ? await sb.from('mn_membros').update(reg).eq('id', gn.membro.id).select('id').single()
+      : await sb.from('mn_membros').insert(reg).select('id').single();
     if(error) erros.push('portal');
     else {
       feitos.push(gn.membro ? 'portal atualizado' : 'portal');
+      // Liga o negócio à pessoa do portal: é por aqui que o que ela faz lá
+      // marca os passos da jornada (sql/71). Sem a coluna, segue sem ligar.
+      if(salvo) await sb.from('crm_deals').update({membro_id: salvo.id}).eq('id', deal.id);
       // Guarda o e-mail no contato, se ele ainda não tinha.
       if(contato && !contato.email) await sb.from('crm_contacts').update({email: reg.email}).eq('id', contato.id);
     }
   }
 
-  // 4) Jornada
-  if(on('gn-jr-on')){
-    const err = await iniciarJornada(deal, document.getElementById('gn-jr-inicio').value);
-    err ? erros.push('jornada') : feitos.push('jornada');
+  // 4) Jornada. Também roda quando só o portal foi salvo: o banco confere o
+  //    que ela já fez no portal e marca os passos correspondentes.
+  if(on('gn-jr-on') || on('gn-pt-on')){
+    const err = await iniciarJornada(deal, on('gn-jr-on') ? document.getElementById('gn-jr-inicio').value : null, on('gn-jr-on'));
+    if(on('gn-jr-on')) err ? erros.push('jornada') : feitos.push('jornada');
   }
 
   // 5) Contato vira cliente ativo
@@ -1297,8 +1314,14 @@ async function confirmarGanho(){
   loadAll();
 }
 
-// Copia os passos do produto para a jornada da cliente, com o prazo de cada um.
-async function iniciarJornada(deal, inicio){
+// Começa a jornada da cliente. Quem faz é o banco (função jornada_iniciar do
+// sql/71): copia os passos com os prazos, liga ao portal e marca o que já
+// aconteceu. Se o sql/71 ainda não rodou, cai na cópia simples de antes.
+async function iniciarJornada(deal, inicio, comJornada = true){
+  const {error: eRpc} = await sb.rpc('jornada_iniciar', {p_deal: deal.id, p_inicio: inicio || null, p_com_jornada: comJornada});
+  if(!eRpc) return null;
+  if(eRpc.code !== 'PGRST202') return eRpc;   // PGRST202 = a função ainda não existe no banco
+  if(!comJornada) return null;
   const passos = passosAtivos(deal.produto_id);
   if(!passos.length) return {message:'sem passos'};
   const rows = passos.map((p,i)=>({
@@ -1459,6 +1482,20 @@ async function abrirJornada(dealId){
   openModal('modal-jornada');
 }
 
+// "O que conclui" o passo, em frase. O mesmo texto está em Configurações > Jornada.
+function textoConclui(i){
+  const n = i.conclui_num || 1;
+  return ({
+    acesso_gerado: 'o link de acesso ao portal for gerado',
+    primeiro_acesso: 'ela entrar no portal pela primeira vez',
+    aulas_vistas: n===1 ? 'ela marcar 1 aula como vista' : `ela marcar ${n} aulas como vistas`,
+    encontro_agendado: `o encontro ${n} tiver data no portal`,
+    encontro_realizado: `o encontro ${n} for marcado como realizado`,
+    tarefas_concluidas: n===1 ? 'ela concluir 1 tarefa no portal' : `ela concluir ${n} tarefas no portal`,
+    checkin: n===1 ? 'ela registrar a evolução no portal' : `ela registrar a evolução ${n} vezes`,
+  })[i.conclui] || '';
+}
+
 function renderItensJornada(){
   const itens = jornadaItens.filter(i=>i.deal_id===jrDealAberto).sort((a,b)=>a.ordem-b.ordem);
   const hoje = todayISO();
@@ -1473,7 +1510,8 @@ function renderItensJornada(){
         <div class="jr-txt">
           <div class="jr-tit">${escapeHtml(i.titulo)}</div>
           ${i.descricao?`<div class="jr-desc">${escapeHtml(i.descricao)}</div>`:''}
-          <div class="jr-desc${late?' jr-late':''}">${i.feito_em ? 'Feito em '+fmtDateShort(i.feito_em) : i.prazo ? 'Até '+fmtDateShort(i.prazo)+(late?' (atrasado)':'') : 'Sem prazo'}</div>
+          <div class="jr-desc${late?' jr-late':''}">${i.feito_em ? 'Feito em '+fmtDateShort(i.feito_em)+(i.feito_auto?' · marcado pelo sistema':'') : i.prazo ? 'Até '+fmtDateShort(i.prazo)+(late?' (atrasado)':'') : 'Sem prazo'}</div>
+          ${!i.feito_em && i.conclui && i.conclui!=='manual' ? `<div class="jr-desc">Marca sozinho quando: ${escapeHtml(textoConclui(i))}</div>` : ''}
         </div>
         <div class="jr-acts">
           <button type="button" class="jr-btn" title="Editar" aria-label="Editar ${escapeHtml(i.titulo)}" onclick="abrirItem('${i.id}')">${ICO_EDIT}</button>
