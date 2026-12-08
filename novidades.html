@@ -105,6 +105,7 @@ const ORIGENS = {
   teste:       {label:'Teste da bio',       cls:'bg-amber'},
   desafio:     {label:'Desafio 21 dias',    cls:'bg-purple'},
   clube:       {label:'Venda do Clube',     cls:'bg-green'},
+  jornada:     {label:'Jornada',            cls:'bg-amber'},
 };
 // Nomes amigáveis dos campos que vêm do formulário
 const CAMPOS = {
@@ -216,7 +217,7 @@ function card(i){
       <span class="nv-date">${fmtDate(i.created_at)}</span>
     </div>
     <div class="nv-title">${escapeHtml(i.titulo)}</div>
-    ${i.resumo?`<div class="nv-sum">${escapeHtml(i.resumo)}</div>`:''}
+    ${i.resumo?`<div class="nv-sum" style="white-space:pre-line">${escapeHtml(i.resumo)}</div>`:''}
     ${linhas?`<details class="nv-det"><summary>Ver respostas</summary><dl class="nv-dl">${linhas}</dl></details>`:''}
     <div class="nv-ft">
       ${i.link?`<a class="nv-link" href="${escapeHtml(i.link)}" target="_blank" rel="noopener">↗ Abrir no painel</a>`:'<span style="margin-right:auto"></span>'}

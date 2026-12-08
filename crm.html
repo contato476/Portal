@@ -64,6 +64,17 @@
 .jr-sub{font-size:11.5px;color:var(--text3);margin-top:3px;line-height:1.45}
 .jr-prog{width:180px;flex-shrink:0}
 .jr-late{color:var(--red)}
+.jr-wa{display:inline-flex;align-items:center;gap:6px;min-height:34px;margin-top:6px;padding:0 12px;border:1px solid var(--border2);border-radius:8px;font-size:12px;font-weight:600;color:var(--text);text-decoration:none;background:var(--dark3)}
+.jr-wa:hover{border-color:var(--accent,#00d286)}
+.jr-wa:focus-visible{outline:2px solid var(--accent,#00d286);outline-offset:2px}
+.jr-lt{margin-top:16px;border-top:1px solid var(--border2);padding-top:10px}
+.jr-lt summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text2,var(--text));min-height:34px;display:flex;align-items:center}
+.jr-ev{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border2);font-size:12px;line-height:1.45}
+.jr-ev:last-child{border-bottom:0}
+.jr-ev-d{flex-shrink:0;width:74px;color:var(--text3)}
+.jr-ev-t{white-space:pre-line;min-width:0}
+.jr-ev.aviso .jr-ev-t b{color:var(--amber,#d99a00)}
+.jr-ev.erro .jr-ev-t{color:var(--red)}
 .jr-item{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
 .jr-item:last-child{border-bottom:none}
 .jr-check{width:26px;height:26px;border-radius:7px;border:1.5px solid var(--border2);background:none;cursor:pointer;flex-shrink:0;display:grid;place-items:center;color:#fff;margin-top:1px}
@@ -383,6 +394,7 @@
     <div class="gn-resumo" id="jr-resumo"></div>
     <div id="jr-itens"></div>
     <button class="btn btn-ghost btn-sm" style="margin-top:12px" onclick="abrirItem(null)">+ Passo só desta cliente</button>
+    <details class="jr-lt" id="jr-lt"><summary>Linha do tempo</summary><div id="jr-eventos"></div></details>
     <div class="modal-footer">
       <button class="btn btn-ghost" id="jr-abrir-negocio" style="margin-right:auto">Abrir o negócio</button>
       <button class="btn btn-primary" onclick="closeModal('modal-jornada')">Fechar</button>
@@ -396,6 +408,7 @@
     <div class="modal-title" id="ji-titulo">Passo</div>
     <div class="form-group"><label class="form-label" for="ji-tit">O que fazer *</label><input class="form-input" id="ji-tit" maxlength="140"></div>
     <div class="form-group"><label class="form-label" for="ji-desc">Como fazer</label><textarea class="form-input" id="ji-desc" maxlength="1000"></textarea></div>
+    <div class="form-group"><label class="form-label" for="ji-msg">Mensagem pronta para o WhatsApp</label><textarea class="form-input" id="ji-msg" maxlength="1000" placeholder="Opcional. Use {nome} para o primeiro nome dela."></textarea></div>
     <div class="form-group"><label class="form-label" for="ji-prazo">Prazo</label><input class="form-input" id="ji-prazo" type="date"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeModal('modal-jitem')">Cancelar</button>
@@ -518,6 +531,22 @@ async function loadAll(){
   if(produtoFiltro && !produtoMap[produtoFiltro]) produtoFiltro = null;
   fillContactSelect();
   renderTudo();
+  rotinaJornada();
+}
+
+// Rotina diária da jornada (atrasos, quem não entrou no portal, Clube perto do fim).
+// O banco já roda sozinho todo dia às 7h; aqui é a garantia, uma vez por dia neste
+// navegador. A rotina nunca repete um aviso, então chamar de novo não faz mal.
+async function rotinaJornada(){
+  if(!iaDisponivel) return;
+  const hoje = todayISO();
+  try{ if(localStorage.getItem('crm.jornada.rotina')===hoje) return; }catch(e){}
+  const {data, error} = await sb.rpc('jornada_rotina');
+  if(error) return;                                   // antes do sql/73 a função não existe: segue sem avisar
+  try{ localStorage.setItem('crm.jornada.rotina', hoje); }catch(e){}
+  const n = (data?.atrasos||0) + (data?.sem_acesso||0) + (data?.clube_vencendo||0);
+  if(n){ showToast(n===1 ? '1 aviso novo da jornada em Novidades' : n+' avisos novos da jornada em Novidades'); if(typeof atualizarContadorNovidades==='function') atualizarContadorNovidades(); }
+  if(n || data?.passos_marcados) recarregarItens();
 }
 
 function renderTudo(){
@@ -1479,7 +1508,44 @@ async function abrirJornada(dealId){
   document.getElementById('jr-resumo').textContent = (p?p.nome+' · ':'') + 'ganho em ' + fmtDateShort(d.closed_at);
   document.getElementById('jr-abrir-negocio').onclick = () => { closeModal('modal-jornada'); openEditDeal(dealId); };
   renderItensJornada();
+  document.getElementById('jr-lt').open = false;
+  carregarEventos(dealId);
   openModal('modal-jornada');
+}
+
+// Mensagem pronta: troca {nome} pelo primeiro nome e {portal} pelo endereço do portal.
+const PORTAL_URL = 'https://mentoria.jpgestaodescomplicada.com';
+function montarMensagem(texto, d){
+  const nome = (nomeCliente(d)||'').trim().split(/\s+/)[0] || '';
+  return String(texto||'').replaceAll('{nome}', nome).replaceAll('{portal}', PORTAL_URL);
+}
+// Botão que abre a conversa no WhatsApp com a mensagem já escrita. Nada é enviado sozinho.
+function botaoWhats(texto, d){
+  if(!texto) return '';
+  const c = d.contact_id && contactMap[d.contact_id];
+  let fone = String(c?.phone||'').replace(/\D/g,'');
+  if(fone.length===10 || fone.length===11) fone = '55'+fone;
+  const msg = montarMensagem(texto, d);
+  if(fone.length<12) return `<div class="jr-desc">Mensagem pronta: "${escapeHtml(msg)}" (cadastre o WhatsApp do contato para abrir a conversa)</div>`;
+  return `<a class="jr-wa" href="https://wa.me/${fone}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="${escapeHtml(msg)}">Abrir no WhatsApp com a mensagem</a>`;
+}
+
+let jrEventos = [];
+async function carregarEventos(dealId){
+  const el = document.getElementById('jr-eventos');
+  el.innerHTML = '<div class="loading">Carregando...</div>';
+  const {data, error} = await sb.from('crm_jornada_eventos').select('*').eq('deal_id', dealId).order('created_at',{ascending:false}).limit(200);
+  if(jrDealAberto!==dealId) return;
+  if(error){ el.innerHTML = '<div class="empty">Não foi possível carregar a linha do tempo.</div>'; return; }
+  jrEventos = data||[];
+  const d = deals.find(x=>x.id===dealId);
+  el.innerHTML = jrEventos.map(e=>{
+    const [tit, ...resto] = String(e.texto||'').split('\n');
+    const corpo = e.tipo==='aviso' ? `<b>${escapeHtml(tit)}</b>${resto.length?'\n'+escapeHtml(resto.join('\n')):''}` : escapeHtml(e.texto||'');
+    return `<div class="jr-ev ${escapeHtml(e.tipo)}"><div class="jr-ev-d">${fmtDateShort(e.created_at)}</div><div class="jr-ev-t">${corpo}${e.mensagem && d ? '<br>'+botaoWhats(e.mensagem, d) : ''}</div></div>`;
+  }).join('') || '<div class="empty">Nada registrado ainda. O que acontecer com esta cliente aparece aqui.</div>';
+  // Aviso recente com mensagem pronta: já abre a linha do tempo para ela ver.
+  if(jrEventos.some(e=>e.tipo==='aviso' && (Date.now()-new Date(e.created_at))<7*864e5)) document.getElementById('jr-lt').open = true;
 }
 
 // "O que conclui" o passo, em frase. O mesmo texto está em Configurações > Jornada.
@@ -1512,6 +1578,7 @@ function renderItensJornada(){
           ${i.descricao?`<div class="jr-desc">${escapeHtml(i.descricao)}</div>`:''}
           <div class="jr-desc${late?' jr-late':''}">${i.feito_em ? 'Feito em '+fmtDateShort(i.feito_em)+(i.feito_auto?' · marcado pelo sistema':'') : i.prazo ? 'Até '+fmtDateShort(i.prazo)+(late?' (atrasado)':'') : 'Sem prazo'}</div>
           ${!i.feito_em && i.conclui && i.conclui!=='manual' ? `<div class="jr-desc">Marca sozinho quando: ${escapeHtml(textoConclui(i))}</div>` : ''}
+          ${!i.feito_em && i.mensagem ? botaoWhats(i.mensagem, deals.find(x=>x.id===jrDealAberto)||{}) : ''}
         </div>
         <div class="jr-acts">
           <button type="button" class="jr-btn" title="Editar" aria-label="Editar ${escapeHtml(i.titulo)}" onclick="abrirItem('${i.id}')">${ICO_EDIT}</button>
@@ -1528,6 +1595,7 @@ async function marcarItem(id){
     .update(feito ? {feito_em:new Date().toISOString(), feito_por:currentUser?.id||null} : {feito_em:null, feito_por:null}).eq('id',id);
   if(error){ showToast('Não foi possível salvar',true); return; }
   await recarregarItens();
+  if(jrDealAberto) carregarEventos(jrDealAberto);
 }
 
 function abrirItem(id){
@@ -1537,6 +1605,7 @@ function abrirItem(id){
   document.getElementById('ji-tit').value = i?.titulo || '';
   document.getElementById('ji-desc').value = i?.descricao || '';
   document.getElementById('ji-prazo').value = i?.prazo || '';
+  document.getElementById('ji-msg').value = i?.mensagem || '';
   openModal('modal-jitem');
   document.getElementById('ji-tit').focus();
 }
@@ -1545,6 +1614,10 @@ async function salvarItem(){
   const titulo = document.getElementById('ji-tit').value.trim();
   if(!titulo){ showToast('Escreva o que fazer',true); return; }
   const payload = {titulo, descricao: document.getElementById('ji-desc').value.trim()||null, prazo: document.getElementById('ji-prazo').value||null};
+  // A mensagem pronta só entra depois do sql/73 (antes dele a coluna não existe).
+  const msg = document.getElementById('ji-msg').value.trim();
+  if(!jornadaItens.length || 'mensagem' in jornadaItens[0]) payload.mensagem = msg||null;
+  else if(msg){ showToast('Para guardar a mensagem, rode antes o sql/73 no Supabase',true); return; }
   const btn = document.getElementById('btn-jitem'); btn.disabled = true;
   let error;
   if(jrItemEditando){

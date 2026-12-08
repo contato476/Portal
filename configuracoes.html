@@ -109,6 +109,11 @@
           <div class="card-hd"><div class="card-title" id="jornada-titulo">Passos</div><button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="abrirPasso()">+ Passo</button></div>
           <div id="lista-passos"><div class="loading">Carregando...</div></div>
         </div>
+        <div class="card" style="margin-top:16px">
+          <div class="card-hd"><div class="card-title">Avisos automáticos</div></div>
+          <p class="cf-intro" style="margin:0;padding:12px 14px 0">Todo dia às 7h o sistema confere as jornadas. Cada aviso aparece em Novidades, vira tarefa e fica na linha do tempo da cliente, com a mensagem pronta para você abrir no WhatsApp. Nada é enviado sozinho. Vale para quem comprou: cortesia não entra.</p>
+          <div id="lista-regras"><div class="loading">Carregando...</div></div>
+        </div>
       </div>
 
       <!-- LISTAS DO CRM -->
@@ -207,6 +212,8 @@
     <div class="modal-title" id="mps-titulo">Passo da jornada</div>
     <div class="form-group"><label class="form-label" for="ps-titulo">O que fazer *</label><input class="form-input" id="ps-titulo" maxlength="140" placeholder="Ex.: Criar o grupo individual no WhatsApp"></div>
     <div class="form-group"><label class="form-label" for="ps-desc">Como fazer</label><textarea class="form-input" id="ps-desc" maxlength="1000" placeholder="Link, texto pronto ou detalhe"></textarea></div>
+    <div class="form-group"><label class="form-label" for="ps-msg">Mensagem pronta para o WhatsApp</label><textarea class="form-input" id="ps-msg" maxlength="1000" placeholder="Opcional. Ex.: Oi, {nome}! Conseguiu configurar? Me mostra!"></textarea>
+      <div class="cf-hint">Vira um botão no passo, dentro da jornada da cliente. {nome} é o primeiro nome dela e {portal} é o endereço do portal.</div></div>
     <div class="form-group"><label class="form-label" for="ps-dias">Prazo (dias depois do ganho)</label><input class="form-input" id="ps-dias" type="number" min="0" max="365" step="1" value="0">
       <div class="cf-hint">0 = no mesmo dia do ganho.</div></div>
     <div class="form-group"><label class="form-label" for="ps-conclui">O que conclui este passo</label>
@@ -384,6 +391,7 @@ async function loadAll(){
     sb.from('cfg_listas').select('*').order('ordem'),
     sb.from('fin_categories').select('*').order('name'),
   ]);
+  carregarRegras();
   if(p.error){
     const msg = isMissingTable(p.error) ? SQL35 : '<div class="empty">Não foi possível carregar. Tente de novo.</div>';
     ['lista-produtos','lista-passos','lista-crm_origem','lista-crm_motivo_perda'].forEach(id=>document.getElementById(id).innerHTML=msg);
@@ -529,7 +537,7 @@ function renderJornada(){
   el.innerHTML = lista.map((s,i)=>`<div class="cf-row${s.arquivado_em?' arq':''}">
       <span class="cf-num">${i+1}</span>
       <div class="cf-main">
-        <div class="cf-name">${escapeHtml(s.titulo)} ${s.arquivado_em?'<span class="badge bg-gray">Arquivado</span>':''}${s.visivel_cliente?' <span class="badge bg-green" title="A cliente vê este passo no portal">No portal</span>':''}</div>
+        <div class="cf-name">${escapeHtml(s.titulo)} ${s.arquivado_em?'<span class="badge bg-gray">Arquivado</span>':''}${s.visivel_cliente?' <span class="badge bg-green" title="A cliente vê este passo no portal">No portal</span>':''}${s.mensagem?' <span class="badge bg-blue" title="Tem mensagem pronta para o WhatsApp">Mensagem</span>':''}</div>
         <div class="cf-sub">${s.dias? 'Até '+s.dias+' dia'+(s.dias===1?'':'s')+' depois do ganho' : 'No dia do ganho'}${s.conclui && s.conclui!=='manual' ? ' · marca sozinho: '+escapeHtml(textoConclui(s)) : ''}${s.descricao?' · '+escapeHtml(s.descricao):''}</div>
       </div>
       <div class="cf-acts">
@@ -542,6 +550,58 @@ function renderJornada(){
     </div>`).join('');
 }
 
+// ───────── Avisos automáticos da jornada (sql/73) ─────────
+const REGRAS = {
+  atraso:         {nome:'Passo atrasado', dias:'Avisar quando o passo estiver vencido há (dias)', temMsg:false,
+                   ajuda:'Um aviso por cliente, com a lista dos passos vencidos.'},
+  sem_acesso:     {nome:'Recebeu o link e não entrou no portal', dias:'Avisar depois de (dias) sem entrar', temMsg:true,
+                   ajuda:'Conta a partir do dia em que o link de acesso foi gerado.'},
+  clube_vencendo: {nome:'Acesso ao Clube perto do fim', dias:'Avisar quando faltarem (dias)', temMsg:true,
+                   ajuda:'Na mensagem, {data} é o último dia de acesso.'},
+};
+let regras = [];
+async function carregarRegras(){
+  const el = document.getElementById('lista-regras');
+  const {data, error} = await sb.from('crm_jornada_regras').select('*');
+  if(error){
+    el.innerHTML = isMissingTable(error)
+      ? '<div class="empty">Os avisos automáticos ainda não existem. Rode o <b>sql/73_jornada_rotina_e_avisos.sql</b> no SQL Editor do Supabase.</div>'
+      : '<div class="empty">Não foi possível carregar os avisos. Tente de novo.</div>';
+    return;
+  }
+  regras = data||[];
+  el.innerHTML = Object.keys(REGRAS).map(cod=>{
+    const r = regras.find(x=>x.codigo===cod), def = REGRAS[cod];
+    if(!r) return '';
+    return `<div class="cf-row" style="align-items:flex-start;flex-wrap:wrap">
+      <div class="cf-main" style="min-width:240px">
+        <label class="cf-name" style="min-height:44px;cursor:pointer"><input type="checkbox" id="rg-ativo-${cod}" ${r.ativo?'checked':''}> ${def.nome}</label>
+        <div class="cf-sub">${def.ajuda}</div>
+        <div class="form-group" style="margin:10px 0 0;max-width:280px"><label class="form-label" for="rg-dias-${cod}">${def.dias}</label>
+          <input class="form-input" id="rg-dias-${cod}" type="number" min="0" max="365" step="1" value="${r.dias}"></div>
+        ${def.temMsg ? `<div class="form-group" style="margin:10px 0 0"><label class="form-label" for="rg-msg-${cod}">Mensagem pronta</label>
+          <textarea class="form-input" id="rg-msg-${cod}" maxlength="1000">${escapeHtml(r.mensagem||'')}</textarea></div>` : ''}
+      </div>
+      <button class="btn btn-ghost btn-sm" style="min-height:44px" id="rg-btn-${cod}" onclick="salvarRegra('${cod}')">Salvar</button>
+    </div>`;
+  }).join('') || '<div class="empty">Nenhum aviso cadastrado. Rode de novo o sql/73.</div>';
+}
+async function salvarRegra(cod){
+  const dias = parseInt(document.getElementById('rg-dias-'+cod).value);
+  if(isNaN(dias) || dias<0 || dias>365){ showToast('Informe os dias, de 0 a 365',true); return; }
+  const payload = {ativo: document.getElementById('rg-ativo-'+cod).checked, dias, updated_at: new Date().toISOString()};
+  if(REGRAS[cod].temMsg){
+    const msg = document.getElementById('rg-msg-'+cod).value.trim();
+    if(!msg){ showToast('Escreva a mensagem pronta deste aviso',true); return; }
+    payload.mensagem = msg;
+  }
+  const btn = document.getElementById('rg-btn-'+cod); btn.disabled = true;
+  const {error} = await sb.from('crm_jornada_regras').update(payload).eq('codigo', cod);
+  btn.disabled = false;
+  if(error){ showToast('Não foi possível salvar o aviso',true); return; }
+  showToast('Aviso salvo');
+}
+
 function abrirPasso(id){
   if(!produtoJornada){ showToast('Cadastre um produto primeiro',true); return; }
   const s = id ? passos.find(x=>x.id===id) : null;
@@ -549,6 +609,7 @@ function abrirPasso(id){
   document.getElementById('mps-titulo').textContent = s ? 'Editar passo' : 'Novo passo';
   document.getElementById('ps-titulo').value = s?.titulo || '';
   document.getElementById('ps-desc').value = s?.descricao || '';
+  document.getElementById('ps-msg').value = s?.mensagem || '';
   document.getElementById('ps-dias').value = s ? s.dias : 0;
   document.getElementById('ps-conclui').value = s?.conclui || 'manual';
   document.getElementById('ps-num').value = s?.conclui_num || 1;
@@ -612,6 +673,11 @@ async function salvarPasso(){
   } else if(visivel){
     showToast('Para mostrar passos no portal, rode antes o sql/72 no Supabase',true); return;
   }
+  // A mensagem pronta só entra depois do sql/73.
+  const mensagem = document.getElementById('ps-msg').value.trim();
+  const temMensagem = passos.length ? ('mensagem' in passos[0]) : true;
+  if(temMensagem) payload.mensagem = mensagem||null;
+  else if(mensagem){ showToast('Para guardar a mensagem, rode antes o sql/73 no Supabase',true); return; }
   const btn = document.getElementById('btn-passo'); btn.disabled = true;
   const {error} = editPasso
     ? await sb.from('crm_jornada_passos').update(payload).eq('id',editPasso)
