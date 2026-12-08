@@ -141,6 +141,10 @@ O sistema já tem tema próprio, e as telas novas seguem ele (não o padrão #00
   - Na tela Salvos: selo "Virou produto" no cartão e aviso com o link "Abrir a ideia" no lugar do botão. Na tela Ideias de produto: selo e filtro "Salvos".
   - Não cria tarefa no kanban (isso continua em "Vou criar").
   - Testado em 07/12/2026: 33 conferências num Postgres local (PGlite) com os arquivos reais 19, 48, 50, 52, 53, 54, 59, 60 e 69; as duas telas com dados de exemplo no navegador, no computador e no celular (levar, clicar de novo, script faltando, falha, link de ideia que não existe).
+- **Salvos: voltar para o texto e ditado por voz** (`salvos.html`, sem SQL), 08/12/2026, no ar.
+  - Botão "Voltar para o texto" nos cartões em Para gravar e Pronto, para desfazer uma aprovação feita sem querer. Só aparece quando o cartão tem texto e ainda não tem arte nem vídeo (`podeMover`). Arrastar para a coluna segue a mesma regra. O banco já aceitava a volta; o bloqueio era só da tela.
+  - Campo "Pedir ajuste" (texto, arte e vídeo) ganhou o botão "Falar em vez de digitar": reconhecimento de fala do próprio navegador (Chrome e Edge, pt-BR), o texto aparece no campo e só vai ao motor quando ela clica em "Pedir ajuste". O áudio é processado pelo serviço de fala do navegador; nada é gravado no sistema.
+  - Conferido no ar: botão nos cartões de Para gravar, regra bloqueando Novas ideias, microfone com 44 px. Falta o teste dela falando (precisa liberar o microfone no navegador na primeira vez).
 
 ## LGPD
 Anexos das tarefas (`task_anexos`, bucket `tarefas-anexos`): prints e PDFs que as clientes mandam podem ter nome, telefone e conversa. Servem só para ela saber o que ajustar (execução do contrato). Bucket privado, acesso só de admin, link assinado e temporário. Saem junto quando o anexo ou a tarefa é excluída. Para atender um pedido de exclusão: excluir os anexos (ou as tarefas) daquela cliente.
