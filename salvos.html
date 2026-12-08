@@ -32,6 +32,15 @@
 .sv-box b{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:2px;font-weight:600}
 .sv-box.hook{border-left-color:var(--green2)}
 .sv-box.out{border-left-color:var(--purple)}
+.dt-mic-row{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.dt-mic{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.dt-mic:hover{color:var(--text)}
+.dt-mic:focus-visible{outline:2px solid #00d286;outline-offset:2px}
+.dt-mic.gravando{border-color:#E5534B;color:#E5534B}
+.dt-mic.gravando svg{animation:dt-pulso 1.1s ease-in-out infinite}
+@keyframes dt-pulso{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dt-mic.gravando svg{animation:none}}
+.dt-mic-dica{font-size:12px;color:var(--text3)}
 .sv-copy{float:right;font-size:11px;color:var(--text3);cursor:pointer;background:none;border:none;font-family:inherit;padding:2px 4px}
 .sv-copy:hover{color:var(--text)}
 .sv-ref{margin-top:10px;border-top:1px solid var(--border);padding-top:8px}
@@ -243,7 +252,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
   <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="dt-title">
     <div id="dt-body"></div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" onclick="closeModal('modal-card')">Fechar</button>
+      <button class="btn btn-ghost" onclick="if(ditado) ditado.stop(); closeModal('modal-card')">Fechar</button>
     </div>
   </div>
 </div>
@@ -605,7 +614,13 @@ function podeMover(i, para){
     if(!['ideia','nao_fazer'].includes(de)) return 'Este cartão já passou dessa etapa.';
     return (i.chosen_format && i.destino) ? true : 'escolher';
   }
-  if(para==='texto_aprovar') return 'Quem traz o cartão para esta coluna é o motor, quando o texto fica pronto.';
+  if(para==='texto_aprovar'){
+    // Volta permitida: aprovou sem querer e ainda não existe arte nem vídeo feitos em cima do texto.
+    if(['gravar','pronto'].includes(de) && i.final_text){
+      return (i.art_path || i.art_url) ? 'Este cartão já tem arte ou vídeo feitos com este texto. Não dá para voltar ao texto por aqui.' : true;
+    }
+    return 'Quem traz o cartão para esta coluna é o motor, quando o texto fica pronto.';
+  }
   if(para==='gravar'){
     if(!ehReels(i)) return 'Para gravar é só de Reels.';
     if(de==='texto_aprovar') return i.adjust_request ? 'Há um ajuste pedido neste roteiro. Espere a nova versão.' : true;
@@ -654,6 +669,7 @@ function abrirCartao(id){ cardId = id; desenharCartao(); openModal('modal-card')
 
 function desenharCartao(){
   const i = items.find(x=>x.id===cardId);
+  if(ditado) ditado.stop();   // redesenhar o cartão troca o campo: desliga o microfone
   if(!i){ closeModal('modal-card'); return; }
   const fmt = i.chosen_format;
   const esc = escapeHtml;
@@ -663,11 +679,21 @@ function desenharCartao(){
     `<label><input type="radio" name="${nome}" value="${v}" ${atual===v?'checked':''}>${l}</label>`).join('')}</div>`;
   const ajuste = `<div class="dt-sec">Pedir ajuste</div>
     <label class="sr-only" for="dt-ajuste">O que mudar</label>
-    <textarea class="form-input" id="dt-ajuste" rows="2" maxlength="1000" placeholder="Diga o que mudar. Ex.: encurtar a abertura, trocar o exemplo por um de arquitetura."></textarea>
+    <textarea class="form-input" id="dt-ajuste" rows="3" maxlength="1000" placeholder="Diga o que mudar. Ex.: encurtar a abertura, trocar o exemplo por um de arquitetura."></textarea>
+    <div class="dt-mic-row">
+      <button type="button" class="dt-mic" id="dt-mic" aria-pressed="false" onclick="ditar()" title="Fale e o texto aparece no campo. Confira antes de enviar.">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg>
+        <span>Falar em vez de digitar</span>
+      </button>
+      <span class="dt-mic-dica" id="dt-mic-dica" aria-live="polite"></span>
+    </div>
     <div class="f-err" id="err-dt-ajuste" role="alert"></div>`;
   const arte = rotulo => `<div class="dt-sec">${rotulo}</div><div class="dt-sk">${i.art_url?`<a class="sv-src" href="${esc(i.art_url)}" target="_blank" rel="noopener noreferrer">Abrir a prévia da arte</a>`:''}${i.art_path?`<div style="margin-top:6px;color:var(--text2)">Arquivos em: ${esc(i.art_path)}</div>`:''}</div>`;
   const pedido = i.adjust_request ? `<div class="note-box warn" style="margin-top:14px"><b>Ajuste pedido:</b> ${esc(i.adjust_request)}<br>O motor traz a nova versão na próxima rodada.</div>` : '';
   const rotuloTexto = fmt==='reels' ? 'Roteiro do Reels' : 'Texto do carrossel, slide a slide';
+  // Botão para desfazer uma aprovação feita sem querer. Só aparece quando a volta é permitida (ver podeMover).
+  const voltarTexto = podeMover(i, 'texto_aprovar')===true
+    ? `<button class="btn btn-ghost" onclick="moverPara('${i.id}','texto_aprovar')" title="Para pedir ajuste no texto antes de gravar ou postar">Voltar para o texto</button>` : '';
 
   let corpo = '', acoes = '';
   if(!i.analyzed_at){
@@ -706,7 +732,8 @@ function desenharCartao(){
         : `<div class="note-box">O motor cria a pasta da peça no Drive na próxima rodada e o caminho aparece aqui.</div>`)
       + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
     acoes = `<button class="btn btn-primary" ${i.pasta?'':'disabled'} onclick="moverPara('${i.id}','arte_aprovar')">Já gravei, pode editar</button>
-      <button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Vou editar eu mesma</button>`;
+      <button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Vou editar eu mesma</button>
+      ${voltarTexto}`;
   }
   else if(i.stage==='arte_aprovar' && fmt==='reels'){
     corpo = (i.art_path
@@ -730,7 +757,8 @@ function desenharCartao(){
     corpo = ((i.art_url||i.art_path) ? arte(fmt==='reels' ? 'Vídeo editado' : 'Arte') : '') + texto(rotuloTexto, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
     acoes = i.stage==='pronto'
       ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','postado')">Marcar como postado</button>
-         ${fmt==='reels' && !i.art_path ? `<button class="btn btn-ghost" onclick="moverPara('${i.id}','gravar')">Quero que o motor edite o vídeo</button>` : ''}`
+         ${fmt==='reels' && !i.art_path ? `<button class="btn btn-ghost" onclick="moverPara('${i.id}','gravar')">Quero que o motor edite o vídeo</button>` : ''}
+         ${voltarTexto}`
       : `<button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')">Voltar para Pronto</button>`;
   }
 
@@ -783,8 +811,46 @@ async function querFazer(){
     showToast('Na fila do motor'); closeModal('modal-card'); renderStats(); render();
   }
 }
+// ──────────── DITADO POR VOZ ────────────
+// Usa o reconhecimento de fala do próprio navegador (Chrome e Edge). O que você fala
+// vira texto no campo de ajuste; nada é enviado ao motor até clicar em "Pedir ajuste".
+let ditado = null;   // guarda o reconhecimento enquanto o microfone está ligado
+function ditar(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ showToast('Este navegador não tem ditado por voz. Abra no Chrome ou no Edge.', true); return; }
+  if(ditado){ ditado.stop(); return; }           // segundo clique: para de ouvir
+  const campo = document.getElementById('dt-ajuste');
+  if(!campo) return;
+  const antes = campo.value.trim() ? campo.value.trim()+' ' : '';   // mantém o que já estava escrito
+  const marcar = ligado => {
+    const b = document.getElementById('dt-mic'), d = document.getElementById('dt-mic-dica');
+    if(b){ b.classList.toggle('gravando', ligado); b.setAttribute('aria-pressed', ligado); b.querySelector('span').textContent = ligado ? 'Parar' : 'Falar em vez de digitar'; }
+    if(d) d.textContent = ligado ? 'Ouvindo. Pode falar.' : '';
+  };
+  ditado = new SR();
+  ditado.lang = 'pt-BR';
+  ditado.continuous = true;        // não para na primeira pausa
+  ditado.interimResults = true;    // mostra as palavras enquanto você fala
+  ditado.onresult = e => {
+    // Remonta tudo o que foi ouvido nesta gravação (evita palavra repetida no celular).
+    let falado = '';
+    for(const r of e.results) falado += r[0].transcript;
+    const c = document.getElementById('dt-ajuste');
+    if(c){ c.value = (antes + falado.trim()).slice(0, 1000); c.scrollTop = c.scrollHeight; }
+  };
+  ditado.onerror = e => {
+    if(e.error==='not-allowed' || e.error==='service-not-allowed') showToast('Libere o microfone para este site, no cadeado ao lado do endereço.', true);
+    else if(e.error==='audio-capture') showToast('Não encontrei um microfone neste aparelho.', true);
+    else if(e.error!=='no-speech' && e.error!=='aborted') showToast('O ditado parou. Clique no microfone para continuar.', true);
+  };
+  ditado.onend = () => { ditado = null; marcar(false); };
+  try { ditado.start(); marcar(true); document.getElementById('err-dt-ajuste').textContent = ''; }
+  catch(_){ ditado = null; showToast('Não foi possível ligar o microfone. Tente de novo.', true); }
+}
+
 async function pedirAjuste(){
-  const v = document.getElementById('dt-ajuste')?.value.trim();
+  if(ditado) ditado.stop();   // se ainda estiver ouvindo, encerra antes de enviar
+  const v =document.getElementById('dt-ajuste')?.value.trim();
   if(!v){ document.getElementById('err-dt-ajuste').textContent = 'Escreva o que você quer mudar.'; document.getElementById('dt-ajuste').focus(); return; }
   if(await update(cardId, {adjust_request:v.slice(0,1000)})){ showToast('Ajuste enviado ao motor'); render(); desenharCartao(); }
 }
