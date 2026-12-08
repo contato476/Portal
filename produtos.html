@@ -252,7 +252,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible,.dtab:focus-visible{o
 // ──────────── LISTAS FIXAS ────────────
 // As etapas ficam no código porque o banco depende delas (a tarefa do kanban nasce em "vou_criar").
 const ETAPAS = [
-  {id:'ideia',       label:'Ideias',         cor:'#8B949E', dica:'O que chegou das reuniões e do Radar IA.'},
+  {id:'ideia',       label:'Ideias',         cor:'#8B949E', dica:'O que chegou das reuniões, do Radar IA e do quadro Salvos.'},
   {id:'avaliando',   label:'Avaliando',      cor:'#E3B341', dica:'Vale a pena? Para quem? Quanto custa fazer?'},
   {id:'vou_criar',   label:'Vou criar',      cor:'#2188FF', dica:'Decidido. A tarefa entra no seu kanban.'},
   {id:'construindo', label:'Em construção',  cor:'#A78BFA', dica:''},
@@ -262,7 +262,7 @@ const ETAPAS = [
 const NOME_ETAPA = Object.fromEntries(ETAPAS.map(e=>[e.id, e.label]));
 const FORMATOS = {modelo:'Modelo pronto', mini_sistema:'Mini sistema', aula:'Aula ou curso', isca:'Isca', servico:'Serviço', mentoria:'Mentoria', outro:'Outro'};
 const ESFORCOS = {baixo:'Baixo', medio:'Médio', alto:'Alto'};
-const ORIGENS = {reuniao:['Reuniões','bg-blue','Veio do garimpo das suas reuniões'], radar:['Radar IA','bg-purple','Veio do Radar IA'], manual:['Minha','bg-gray','Cadastrada por você']};
+const ORIGENS = {reuniao:['Reuniões','bg-blue','Veio do garimpo das suas reuniões'], radar:['Radar IA','bg-purple','Veio do Radar IA'], salvos:['Salvos','bg-amber','Você trouxe do quadro Salvos'], manual:['Minha','bg-gray','Cadastrada por você']};
 const POR_PAGINA = 20;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
@@ -310,6 +310,18 @@ async function loadAll(){
   evid = {};
   (e.data || []).forEach(x => (evid[x.produto_id] = evid[x.produto_id] || []).push(x));
   renderStats(); renderChips(); render();
+  abrirPeloLink();
+}
+
+// Quem chega pelo botão "Virou ideia de produto" do quadro Salvos traz o
+// código da ideia no endereço (?abrir=...). Abre o cartão e limpa o endereço,
+// para não reabrir ao atualizar a página.
+function abrirPeloLink(){
+  const id = new URLSearchParams(location.search).get('abrir');
+  if(!id) return;
+  history.replaceState(null, '', location.pathname);
+  if(items.some(x=>x.id===id)) abrirCartao(id);
+  else showToast('Não encontrei essa ideia. Ela pode ter sido excluída.', true);
 }
 
 function renderStats(){
@@ -397,6 +409,7 @@ function render(){
 
 function forca(i){
   if(i.origin==='radar' && !i.meetings_count) return `<span class="pd-forca">Novidade do Radar, ainda sem reunião</span>`;
+  if(i.origin==='salvos' && !i.meetings_count) return `<span class="pd-forca">Veio do quadro Salvos, ainda sem reunião</span>`;
   if(!i.meetings_count) return `<span class="pd-forca">Ainda sem evidência de reunião</span>`;
   const c = i.clients_count, m = i.meetings_count;
   const barras = [1,2,3].map(n=>`<i class="${c>=n?'on':''}"></i>`).join('');
@@ -522,7 +535,7 @@ function desenharCartao(){
     ${i.pain?`<div class="dt-sec">A dor</div><div class="dt-box dor">${esc(i.pain)}</div>`:''}
     ${i.solution?`<div class="dt-sec">O que seria o produto</div><div class="dt-box sol">${esc(i.solution)}</div>`:''}
     ${i.audience?`<div class="dt-sec">Para quem</div><div class="dt-box">${esc(i.audience)}</div>`:''}
-    ${temLink?`<div class="dt-sec">Fonte</div><a class="pd-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Abrir a fonte da novidade</a>`:''}
+    ${temLink?`<div class="dt-sec">Fonte</div><a class="pd-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">${i.origin==='salvos' ? 'Abrir a referência do cartão' : 'Abrir a fonte da novidade'}</a>`:''}
 
     ${evs.length?`<div class="dt-sec">Onde esta dor apareceu</div>
       <div class="dt-evid">${evs.map(e=>`<div class="dt-ev"><time>${e.meeting_date?fmtDateShort(e.meeting_date):'sem data'}</time><div><b>${esc(e.segment||'Reunião')}</b><span>${esc(e.summary||'')}</span></div></div>`).join('')}</div>`:''}

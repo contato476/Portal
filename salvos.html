@@ -93,7 +93,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
   .sv-grid{grid-template-columns:1fr}
   .sv-src{width:100%;margin-right:0}
   .sv-st,.sv-chip{min-height:44px;padding:10px 14px}
-  .dt-actions .btn,.sv-fav{min-height:44px}
+  .dt-actions .btn,.sv-fav,#modal-prod .btn{min-height:44px}
   .sv-fav{min-width:44px}
   .sv-copy{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
   .sv-meta{margin-left:0;width:100%}
@@ -260,6 +260,18 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
   </div>
 </div>
 
+<!-- Janela: confirmar que o cartão vira ideia de produto -->
+<div class="overlay" id="modal-prod">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pr-title">
+    <div class="modal-title" id="pr-title">Levar para Ideias de produto?</div>
+    <p id="pr-text" style="font-size:13.5px;color:var(--text2);line-height:1.6"></p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-prod')">Cancelar</button>
+      <button class="btn btn-primary" id="pr-ok" onclick="confirmarProduto()">Levar para Ideias de produto</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/helpers.js"></script>
@@ -299,6 +311,8 @@ function seloData(i){
 }
 const SELO_CLIENTES ='<span class="badge bg-blue" title="Veio do garimpo das suas reuniões">Clientes</span>';
 const seloOrigem = i => ehRadar(i) ? SELO_RADAR : ehClientes(i) ? SELO_CLIENTES : '';
+// Cartão que você levou para a tela Ideias de produto (sql/69).
+const seloProduto = i => i.produto_id ? '<span class="badge bg-amber" title="Este cartão virou ideia de produto">Virou produto</span>' : '';
 let soRadar = false, soClientes = false;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
@@ -306,14 +320,14 @@ let items = [];
 let tab = 'novo';
 let fmtFilter = new Set();
 let pagina = 1;
-let editId = null, delId = null, cardId = null, dragId = null;
+let editId = null, delId = null, cardId = null, dragId = null, prodId = null;
 let view = lerVisao();
 
 window.addEventListener('DOMContentLoaded', () => { renderSidebar('salvos'); requireAdmin(loadAll); });
 // Abas também funcionam com Enter e espaço (navegação por teclado).
 document.addEventListener('keydown', e => {
   if((e.key==='Enter' || e.key===' ') && e.target.classList?.contains('dtab')){ e.preventDefault(); e.target.click(); }
-  if(e.key==='Escape') ['modal-novo','modal-edit','modal-del','modal-card'].forEach(closeModal);
+  if(e.key==='Escape') ['modal-novo','modal-edit','modal-del','modal-prod','modal-card'].forEach(closeModal);
 });
 
 // ──────────── CARREGAR ────────────
@@ -569,6 +583,7 @@ function miniCard(i){
   return `<button type="button" class="kb-card" draggable="${i.analyzed_at?'true':'false'}" ondragstart="dragId='${i.id}'" onclick="abrirCartao('${i.id}')" aria-label="Abrir: ${escapeHtml(i.idea_title||'link aguardando análise')}">
     <span class="kc-tags">
       ${seloOrigem(i)}
+      ${seloProduto(i)}
       ${fmt?`<span class="badge ${i.chosen_format?'bg-green':'bg-gray'}">${FORMATOS[fmt]||escapeHtml(fmt)}</span>`:''}
       ${seloData(i) || (i.destino?`<span class="badge bg-blue">${DESTINO_CURTO[i.destino]||''}</span>`:'')}
       ${i.favorite?'<span class="kc-star" title="Favorita">★</span>':''}
@@ -719,6 +734,12 @@ function desenharCartao(){
       : `<button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')">Voltar para Pronto</button>`;
   }
 
+  // Conteúdo que na verdade é produto: o botão leva para a tela Ideias de produto.
+  // Quem já foi levado mostra o aviso com o link, no lugar do botão.
+  const avisoProduto = i.produto_id ? `<div class="note-box" style="margin-bottom:6px">Este cartão virou ideia de produto. <a class="sv-src" href="produtos.html?abrir=${i.produto_id}">Abrir a ideia</a></div>` : '';
+  if(!i.produto_id && i.analyzed_at && i.stage!=='postado')
+    acoes += `<button class="btn btn-ghost" onclick="pedirProduto('${i.id}')" title="Para o que veio como conteúdo, mas é ideia de produto">Virou ideia de produto</button>`;
+
   const hist = (i.log||[]).map(l=>`${esc(l.quando)}: ${NOME_ETAPA[l.de]||esc(l.de)} para ${NOME_ETAPA[l.para]||esc(l.para)}`).join('<br>');
   document.getElementById('dt-body').innerHTML = `
     <div class="dt-hd">
@@ -728,10 +749,12 @@ function desenharCartao(){
       ${seloData(i)}
       ${i.fit?`<span class="sv-fit" title="Aderência ao seu posicionamento: ${i.fit} de 5">${'★'.repeat(i.fit)}${'☆'.repeat(5-i.fit)}</span>`:''}
       ${seloOrigem(i)}
+      ${seloProduto(i)}
       <span class="sv-meta">${i.creator?esc(i.creator):''}${temLink(i)?`${i.creator?' · ':''}<a class="sv-src" href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">${ehRadar(i)?'fonte':'post original'}</a>`:''}</span>
       <button type="button" class="sv-fav" aria-pressed="${!!i.favorite}" aria-label="${i.favorite?'Tirar dos favoritos':'Favoritar'}" onclick="toggleFav('${i.id}').then(desenharCartao)">${ICO_ESTRELA}</button>
     </div>
     <div class="dt-title" id="dt-title">${esc(i.idea_title || 'Link aguardando análise')}</div>
+    ${avisoProduto}
     ${i.motor_note?`<div class="note-box" style="margin-bottom:6px"><b>Recado do motor:</b> ${esc(i.motor_note)}</div>`:''}
     ${i.idea_hook?`<div class="sv-box hook"><b>Gancho</b>${esc(i.idea_hook)}</div>`:''}
     ${corpo}
@@ -764,6 +787,35 @@ async function pedirAjuste(){
   const v = document.getElementById('dt-ajuste')?.value.trim();
   if(!v){ document.getElementById('err-dt-ajuste').textContent = 'Escreva o que você quer mudar.'; document.getElementById('dt-ajuste').focus(); return; }
   if(await update(cardId, {adjust_request:v.slice(0,1000)})){ showToast('Ajuste enviado ao motor'); render(); desenharCartao(); }
+}
+
+// ──────────── LEVAR PARA IDEIAS DE PRODUTO ────────────
+// Abre a confirmação. O texto avisa o que acontece com o cartão aqui nos Salvos.
+function pedirProduto(id){
+  const i = items.find(x=>x.id===id);
+  if(!i) return;
+  prodId = id;
+  document.getElementById('pr-text').textContent =
+    `"${i.idea_title}" vira um cartão na tela Ideias de produto, na coluna Ideias. `
+    + (i.stage==='nao_fazer' ? 'Aqui nos Salvos ele continua em Não vou fazer.'
+                             : 'Aqui nos Salvos ele vai para Não vou fazer, para o motor não escrever post dele. Se mudar de ideia, é só trazer de volta.');
+  openModal('modal-prod');
+  document.getElementById('pr-ok').focus();
+}
+// Chama a função do banco (sql/69), que cria a ideia e tira o cartão da fila
+// numa operação só, e abre a tela Ideias de produto já no cartão novo.
+async function confirmarProduto(){
+  const btn = document.getElementById('pr-ok');
+  btn.disabled = true;
+  const {data, error} = await sb.rpc('salvos_para_produto', {p_id: prodId});
+  btn.disabled = false;
+  if(error || !data){
+    closeModal('modal-prod');
+    const semFuncao = error && (error.code==='PGRST202' || /Could not find the function|schema cache|does not exist/i.test(error.message||''));
+    showToast(semFuncao ? 'Falta rodar o sql/69_salvos_para_produto.sql no Supabase.' : 'Não foi possível levar para Ideias de produto. Tente de novo.', true);
+    return;
+  }
+  window.location.href = 'produtos.html?abrir=' + encodeURIComponent(data);
 }
 
 // ──────────── AÇÕES DO CARTÃO ────────────
