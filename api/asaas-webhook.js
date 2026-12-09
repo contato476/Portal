@@ -20,6 +20,8 @@
 //   ASAAS_WEBHOOK_TOKEN  o token criado na tela de Webhooks do Asaas
 //   ASAAS_API_KEY        a chave de API do Asaas (para buscar o cliente)
 //   CLUBE_INGEST_TOKEN   o token mostrado no fim do sql/43
+//   SUPABASE_SERVICE_ROLE_KEY e RESEND_API_KEY: só para o e-mail de acesso
+//     (ver api/_acesso-clube.js). Sem elas, a venda entra e o e-mail não sai.
 // Opcional: ASAAS_API_URL (padrão: produção). Para testar no sandbox,
 //   use https://api-sandbox.asaas.com/v3
 //
@@ -30,6 +32,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { enviarAcessoClube } from './_acesso-clube.js';
 
 // Endereço e chave PÚBLICA do banco (a mesma do assets/shared.js). Ela é
 // pública por natureza: quem protege os dados é o RLS e o token da função.
@@ -211,6 +214,16 @@ export default async function handler(req, res) {
       }
 
       resposta = await chamarBanco(completos);
+
+      // 5) Venda nova gravada: manda o e-mail com o link para criar a senha.
+      // "venda_criada" só sai uma vez por compra, então o e-mail também.
+      // Essa parte nunca derruba o aviso: se falhar, nasce um alerta em Novidades.
+      if (resposta && resposta.status === 'venda_criada') {
+        const envio = await enviarAcessoClube({
+          email: completos.email, nome: completos.nome, idCompra: dados.pagamento_id,
+        });
+        console.log('asaas-webhook: e-mail de acesso', envio);
+      }
     }
 
     return res.status(200).json({ ok: true, status: (resposta && resposta.status) || 'ok' });
