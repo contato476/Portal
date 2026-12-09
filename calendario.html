@@ -134,7 +134,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,s
 
       <div class="stats-row">
         <div class="stat"><div class="stat-label">Esta semana</div><div class="stat-val" id="st-semana">—</div><div class="stat-sub">peças com data de segunda a domingo</div></div>
-        <div class="stat"><div class="stat-label">Esperando você</div><div class="stat-val" id="st-aprovar" style="color:var(--amber)">—</div><div class="stat-sub">pautas, textos e artes para aprovar</div></div>
+        <div class="stat"><div class="stat-label">Esperando você</div><div class="stat-val" id="st-aprovar" style="color:var(--amber)">—</div><div class="stat-sub">aprovações e material para mandar</div></div>
         <div class="stat"><div class="stat-label">Para gravar</div><div class="stat-val" id="st-gravar" style="color:#F0883E">—</div><div class="stat-sub" id="st-gravar-sub">roteiros aprovados</div></div>
         <div class="stat"><div class="stat-label">Postadas no mês</div><div class="stat-val" id="st-postado" style="color:#4ADE80">—</div><div class="stat-sub" id="st-postado-sub">do mês que está na tela</div></div>
       </div>
@@ -423,7 +423,7 @@ function renderStats(){
   const ativos = items.filter(i=>i.stage!=='nao_fazer');
   const n = fn => ativos.filter(fn).length;
   document.getElementById('st-semana').textContent = n(i=>i.post_date>=s && i.post_date<=f);
-  document.getElementById('st-aprovar').textContent = n(i=>!i.adjust_request && (i.stage==='ideia' || i.stage==='texto_aprovar' || (i.stage==='arte_aprovar' && (i.art_url||i.art_path))));
+  document.getElementById('st-aprovar').textContent = n(i=>!i.adjust_request && ((faltaMaterial(i) && i.stage!=='ideia') || i.stage==='ideia' || i.stage==='texto_aprovar' || (i.stage==='arte_aprovar' && (i.art_url||i.art_path))));
   const grav = ativos.filter(i=>i.stage==='gravar');
   document.getElementById('st-gravar').textContent = grav.length;
   const prox = grav.map(i=>i.post_date).filter(Boolean).sort()[0];
@@ -474,8 +474,10 @@ async function soltarNoDia(ev, dia){
 }
 
 // Recado curto no cartão: o que está esperando quem.
+const faltaMaterial = i => !!i.material_pedido && !i.material_em && !/^Opcional/i.test(i.material_pedido) && !['pronto','postado','nao_fazer'].includes(i.stage);
 function sinal(i){
   if(i.adjust_request) return ['Ajuste pedido, com o motor', ''];
+  if(faltaMaterial(i) && i.stage!=='ideia') return ['Falta o seu material', 'ok'];
   if(i.stage==='ideia') return ['Esperando a sua aprovação', 'ok'];
   if(i.stage==='quero_fazer') return ['Na fila do motor', ''];
   if(i.stage==='texto_aprovar') return ['Esperando a sua aprovação', 'ok'];
@@ -628,7 +630,8 @@ function desenharCartao(){
   if(!['nao_fazer','postado','ideia'].includes(i.stage)) acoes += `<button class="btn btn-ghost" onclick="moverPara('${i.id}','nao_fazer')">Arquivar</button>`;
 
   // Histórico: trocas de etapa e pedidos de ajuste (os ajustes passam a ficar guardados com o sql/77).
-  const hist = (i.log||[]).map(l => l.ajuste
+  const hist = (i.log||[]).map(l => l.material ? `${esc(l.quando)}: você avisou que o material está na pasta`
+    : l.ajuste
     ? `${esc(l.quando)}: ajuste pedido em ${esc(NOME_ETAPA[l.etapa]||l.etapa||'')}: "${esc(l.ajuste)}"`
     : `${esc(l.quando)}: ${esc(NOME_ETAPA[l.de]||l.de||'')} para ${esc(NOME_ETAPA[l.para]||l.para||'')}`).join('<br>');
   const op = (obj, atual, vazio) => `<option value="">${vazio}</option>` + Object.entries(obj).map(([v,l])=>`<option value="${v}" ${atual===v?'selected':''}>${l}</option>`).join('');
@@ -646,12 +649,39 @@ function desenharCartao(){
       <div><label class="form-label" for="dt-acdv">ACDV</label><select class="form-input form-select" id="dt-acdv" onchange="salvarCampo('idea_acdv', this.value)">${op(ACDV, (i.idea_acdv||'')[0], 'Sem letra')}</select></div>
       <div><label class="form-label" for="dt-terr">Território</label><select class="form-input form-select" id="dt-terr" onchange="salvarCampo('territorio', this.value)">${op(TERRITORIOS, i.territorio, 'Sem território')}</select></div>
     </div>
+    ${blocoMaterial(i)}
     ${corpo}
     <div class="dt-actions">${acoes}</div>
     <div class="dt-sec">Anotações</div>
     <label class="sr-only" for="dt-notas">Anotações</label>
     <textarea class="form-input" id="dt-notas" rows="2" maxlength="2000" placeholder="História real que combina, lembrete de gravação..." onblur="salvarNotas(this.value)">${esc(i.notes||'')}</textarea>
     ${hist?`<details style="margin-top:12px"><summary style="cursor:pointer;font-size:12.5px;color:var(--text2);padding:6px 0">Histórico</summary><div class="dt-log">${hist}</div></details>`:''}`;
+}
+
+// Onde ela coloca fotos, prints e vídeos de apoio da peça, e o que o motor está esperando (sql/79).
+function blocoMaterial(i){
+  if(!i.pasta || ['postado','nao_fazer'].includes(i.stage)) return '';
+  const esc = escapeHtml;
+  const pedido = i.material_pedido
+    ? `<b>O que mandar:</b> ${esc(i.material_pedido)}`
+    : 'Nada pedido para esta peça. Se quiser mandar foto, print ou vídeo de apoio, é nesta pasta.';
+  const quando = i.material_em ? new Date(i.material_em).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}) : '';
+  const aviso = !i.material_pedido ? ''
+    : i.material_em ? `<div style="margin-top:8px;color:#4ADE80">Você avisou em ${quando} que o material está na pasta. <button type="button" class="dt-copy" style="float:none" onclick="marcarMaterial(false)">desfazer</button></div>`
+    : `<div class="dt-actions" style="margin-top:10px"><button class="btn btn-ghost" onclick="marcarMaterial(true)">Já mandei o material</button></div>`;
+  return `<div class="dt-sec">Material desta peça <button type="button" class="dt-copy" onclick="copiarCaminho('${i.id}','material')">copiar o caminho</button></div>
+    <div class="dt-text" style="max-height:none;white-space:normal">${esc(i.pasta)}\\material<br>
+      <span style="color:var(--text2)">${pedido}</span>${aviso}</div>`;
+}
+async function marcarMaterial(sim){
+  if(await update(cardId, {material_em: sim ? new Date().toISOString() : null})){
+    showToast(sim ? 'Combinado. O motor usa o material na próxima rodada.' : 'Aviso desfeito');
+    render(); desenharCartao();
+  }
+}
+function copiarCaminho(id, sub){
+  const i = items.find(x=>x.id===id);
+  navigator.clipboard.writeText((i?.pasta||'') + '\\' + sub).then(()=>showToast('Caminho copiado'), ()=>showToast('Não foi possível copiar.', true));
 }
 
 async function salvarCampo(campo, valor){
@@ -679,7 +709,9 @@ function copiar(id, campo){
 async function update(id, patch){
   const {data, error} = await sb.from('salvos_ideias').update(patch).eq('id', id).select().single();
   if(error){
-    showToast(isMissingTable(error) || /territorio|chosen_format_chk/.test(error.message||'') ? 'Falta rodar o sql/77_calendario_conteudo.sql no Supabase.' : 'Não foi possível salvar. Tente de novo.', true);
+    const msg = error.message||'';
+    showToast(/material_/.test(msg) ? 'Falta rodar o sql/79_calendario_pasta_e_material.sql no Supabase.'
+      : isMissingTable(error) || /territorio|chosen_format_chk/.test(msg) ? 'Falta rodar o sql/77_calendario_conteudo.sql no Supabase.' : 'Não foi possível salvar. Tente de novo.', true);
     return false;
   }
   Object.assign(items.find(x=>x.id===id), data || patch);
