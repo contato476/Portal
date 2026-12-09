@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════
 // Lista os links de pagamento do Asaas e, se você pedir, define a página
-// de obrigada dos links da Black do Clube.
+// de obrigada dos links do Clube (anual e semestral).
 //
 // Roda no SEU computador, uma vez. A chave de API é pedida na hora e não
 // aparece na tela, não é gravada em arquivo e não vai para conversa nenhuma.
@@ -26,6 +26,24 @@ const LINKS_BLACK = {
   zh8qq14izzcf40xo: 'Clube Black · Pix à vista',
   ocapcz9uo57yxplt: 'Clube Black · Cartão parcelado',
 };
+
+// Links do Clube desde 08/12/2026 (sql/75): reconhecidos pelo NOME do link
+// no Asaas. O nome precisa ter "Clube" e "anual" ou "semestral".
+// O plano diz quantos meses de acesso a compra dá no portal.
+const PLANOS = {
+  anual:     { plano: 'clube_anual',     meses: 12, rotulo: 'Clube anual' },
+  semestral: { plano: 'clube_semestral', meses: 6,  rotulo: 'Clube semestral' },
+};
+const FORMAS = { PIX: 'Pix à vista', CREDIT_CARD: 'Cartão parcelado', BOLETO: 'Boleto', UNDEFINED: 'Pix ou cartão' };
+
+// Devolve o plano do link, ou null se o link não é do Clube novo.
+export function planoDoLink(l) {
+  const nome = String(l.name || '').toLowerCase();
+  if (!nome.includes('clube') || nome.includes('black')) return null;
+  if (nome.includes('semestral')) return PLANOS.semestral;
+  if (nome.includes('anual')) return PLANOS.anual;
+  return null;
+}
 
 // Pergunta no terminal. Com "oculto", o que você digita ou cola não aparece.
 function perguntar(pergunta, oculto = false) {
@@ -114,29 +132,36 @@ async function main() {
   // 2) Escreve o SQL para cadastrar os links do Clube no sistema
   const linhas = [];
   for (const l of links) {
+    // Colunas: código, nome, é teste?, dia de liberar, plano, meses de acesso.
+    // Link de teste (R$ 5): se o nome disser "semestral" ou "anual", testa esse plano.
     const nomeBlack = LINKS_BLACK[finalDoEndereco(l.url)];
-    if (nomeBlack) {
-      linhas.push(`  (${sqlTexto(l.id)}, ${sqlTexto(nomeBlack)}, false, '${LIBERAR_EM}')`);
-    } else if (Number(l.value) === 5) {
-      linhas.push(`  (${sqlTexto(l.id)}, ${sqlTexto('Teste de R$ 5 · ' + l.name)}, true, null)`);
+    const p = planoDoLink(l);
+    if (Number(l.value) === 5) {
+      const t = p || PLANOS.anual;
+      linhas.push(`  (${sqlTexto(l.id)}, ${sqlTexto('Teste de R$ 5 · ' + l.name)}, true, null, '${t.plano}', ${t.meses})`);
+    } else if (p) {
+      const nome = p.rotulo + ' · ' + (FORMAS[l.billingType] || l.billingType);
+      linhas.push(`  (${sqlTexto(l.id)}, ${sqlTexto(nome)}, false, null, '${p.plano}', ${p.meses})`);
+    } else if (nomeBlack) {
+      linhas.push(`  (${sqlTexto(l.id)}, ${sqlTexto(nomeBlack)}, false, '${LIBERAR_EM}', null, null)`);
     }
   }
   if (linhas.length) {
-    console.log('\nCopie e rode no SQL Editor do Supabase (banco do sistema):\n');
-    console.log('insert into public.clube_links_asaas (link_id, nome, teste, liberar_em) values');
+    console.log('\nCopie e rode no SQL Editor do Supabase (banco do sistema), depois do sql/75:\n');
+    console.log('insert into public.clube_links_asaas (link_id, nome, teste, liberar_em, plano, meses) values');
     console.log(linhas.join(',\n'));
-    console.log('on conflict (link_id) do nothing;\n');
+    console.log('on conflict (link_id) do update set nome = excluded.nome, plano = excluded.plano, meses = excluded.meses;\n');
   } else {
-    console.log('\nNão reconheci os links da Black nem um link de R$ 5. Confira a lista acima.\n');
+    console.log('\nNão reconheci nenhum link do Clube nem um link de R$ 5. O nome do link precisa ter "Clube" e "anual" ou "semestral". Confira a lista acima.\n');
   }
 
   // 3) Página de obrigada (só se você pediu)
   if (!definirObrigada) {
-    console.log('Para definir a página de obrigada nos links da Black: node scripts/asaas-links.mjs obrigada\n');
+    console.log('Para definir a página de obrigada nos links do Clube: node scripts/asaas-links.mjs obrigada\n');
     return;
   }
-  const alvos = links.filter((l) => LINKS_BLACK[finalDoEndereco(l.url)]);
-  if (!alvos.length) { console.log('Não achei os links da Black para definir a página de obrigada.'); return; }
+  const alvos = links.filter((l) => l.active && planoDoLink(l));
+  if (!alvos.length) { console.log('Não achei links ativos do Clube (anual ou semestral) para definir a página de obrigada.'); return; }
 
   console.log(`Vou definir que, depois do pagamento, a pessoa vai para:\n  ${OBRIGADA}\nnos links:`);
   alvos.forEach((l) => console.log(`  · ${l.name} (${l.id})`));
@@ -157,4 +182,7 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error('Erro:', e.message); process.exitCode = 1; });
+// Só roda quando chamado direto no terminal (não quando um teste importa o arquivo)
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('scripts/asaas-links.mjs')) {
+  main().catch((e) => { console.error('Erro:', e.message); process.exitCode = 1; });
+}
