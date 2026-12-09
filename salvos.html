@@ -150,6 +150,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
         <div class="stat"><div class="stat-label">Postadas</div><div class="stat-val" id="st-postado" style="color:#4ADE80">—</div><div class="stat-sub">ideias aproveitadas</div></div>
       </div>
 
+      <div id="sv-cal"></div>
       <div id="sv-aviso"></div>
       <div class="tabs-row" id="tabs" role="tablist">
         <div class="dtab active" data-tab="novo" role="tab" tabindex="0" onclick="setTab('novo')">Novas</div>
@@ -325,6 +326,9 @@ const seloProduto = i => i.produto_id ? '<span class="badge bg-amber" title="Est
 let soRadar = false, soClientes = false;
 const ICO_ESTRELA = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
+// As peças do calendário (destino "calendario") têm tela própria desde o sql/77: calendario.html.
+// Aqui ficam só os extras: salvos do Instagram, Radar IA e reuniões.
+const ehCalendario = i => i.destino === 'calendario';
 let items = [];
 let tab = 'novo';
 let fmtFilter = new Set();
@@ -353,7 +357,11 @@ async function loadAll(){
     document.getElementById('sv-more').innerHTML = '';
     return;
   }
-  items = data || [];
+  const todos = data || [];
+  items = todos.filter(i => !ehCalendario(i));
+  const noCal = todos.length - items.length;
+  document.getElementById('sv-cal').innerHTML = noCal
+    ? `<div class="note-box" style="margin-bottom:16px">${noCal} ${noCal===1?'peça tem':'peças têm'} dia de postar e ${noCal===1?'fica':'ficam'} na tela <a class="sv-src" href="calendario.html">Calendário</a>. Aqui estão só os conteúdos extras.</div>` : '';
   renderStats(); renderChips(); render();
 }
 
@@ -768,7 +776,10 @@ function desenharCartao(){
   if(!i.produto_id && i.analyzed_at && i.stage!=='postado')
     acoes += `<button class="btn btn-ghost" onclick="pedirProduto('${i.id}')" title="Para o que veio como conteúdo, mas é ideia de produto">Virou ideia de produto</button>`;
 
-  const hist = (i.log||[]).map(l=>`${esc(l.quando)}: ${NOME_ETAPA[l.de]||esc(l.de)} para ${NOME_ETAPA[l.para]||esc(l.para)}`).join('<br>');
+  // O histórico guarda as trocas de etapa e, desde o sql/77, também os pedidos de ajuste.
+  const hist = (i.log||[]).map(l=> l.ajuste
+    ? `${esc(l.quando)}: ajuste pedido: "${esc(l.ajuste)}"`
+    : `${esc(l.quando)}: ${NOME_ETAPA[l.de]||esc(l.de||'')} para ${NOME_ETAPA[l.para]||esc(l.para||'')}`).join('<br>');
   document.getElementById('dt-body').innerHTML = `
     <div class="dt-hd">
       <span class="badge bg-gray">${NOME_ETAPA[i.stage]||''}</span>

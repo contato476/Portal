@@ -70,6 +70,32 @@
 // Cada item: módulo, título, onde fica (tela e link) e os passos. Para incluir
 // outro módulo, é só acrescentar itens nesta lista.
 const MANUAL = [
+  {mod:'Calendário de conteúdo', t:'Calendário e Salvos: qual é a diferença', onde:['Calendário','calendario.html'], passos:[
+    'O <b>Calendário</b> guarda o conteúdo planejado do mês: cada peça tem dia de postar, formato, letra do ACDV e território.',
+    'A tela <b>Salvos</b> guarda os conteúdos extras: o que vem dos salvos do Instagram, do Radar IA e das reuniões.',
+    'As etapas são as mesmas nas duas telas: pauta, texto para aprovar, gravação, arte ou vídeo, pronto e postado.',
+    'Na última semana do mês, o motor propõe as pautas do mês seguinte em <b>Pautas propostas</b>. Nada segue sem a sua aprovação.',
+  ]},
+  {mod:'Calendário de conteúdo', t:'Aprovar uma pauta, um texto ou uma arte', onde:['Calendário, visão Mês ou Quadro','calendario.html'], passos:[
+    'Clique na peça para abrir. No topo ficam o dia de postar, o ACDV e o território, que você pode trocar ali mesmo.',
+    'Em <b>Pautas propostas</b>, clique em <b>Aprovar a pauta</b>. O motor escreve o texto na rodada seguinte.',
+    'Em <b>Texto para aprovar</b>, leia e clique em aprovar. Reels vai para <b>Para gravar</b>, carrossel e post vão para a arte, stories vão direto para <b>Pronto</b>.',
+    'Quer mudar algo? Escreva em <b>Pedir ajuste</b>. O pedido fica guardado no histórico e o motor usa esses pedidos para acertar mais nas próximas pautas.',
+    'Depois de postar, clique em <b>Marcar como postado</b>.',
+  ]},
+  {mod:'Calendário de conteúdo', t:'Gravar um Reels do calendário', onde:['Calendário, coluna Para gravar','calendario.html'], passos:[
+    'Abra a peça: o roteiro e a legenda estão no cartão, com o botão <b>copiar</b>.',
+    'Grave na vertical e suba os vídeos na pasta <b>bruto</b> indicada no cartão, pelo aplicativo do Google Drive.',
+    'Clique em <b>Já gravei, pode editar</b>. O vídeo editado volta para você aprovar.',
+    'Se preferir editar por conta própria, clique em <b>Vou editar eu mesma</b> e a peça vai para Pronto.',
+  ]},
+  {mod:'Calendário de conteúdo', t:'Criar uma pauta, mudar o dia e marcar datas especiais', onde:['Calendário','calendario.html'], passos:[
+    '<b>Nova pauta:</b> escreva a pauta em uma frase, escolha o dia e o formato. Ela já entra como aprovada e o motor escreve o texto.',
+    '<b>Mudar o dia:</b> na visão Mês, arraste a peça para outro dia, ou troque a data dentro do cartão.',
+    '<b>Datas especiais:</b> aulas, lançamentos, recesso e datas comemorativas aparecem no topo do dia. O motor monta o mês começando por elas.',
+    '<b>Arquivar:</b> tira a peça do calendário sem apagar. Só dá para excluir de vez o que já está em Arquivadas, e o sistema pede confirmação.',
+    '<b>Exportar CSV:</b> baixa as peças que estão na tela, com texto e legenda, para abrir no Excel.',
+  ]},
   {mod:'Jornada automática', t:'O que acontece quando um negócio vai para Ganho', onde:['CRM, pipeline de IA','crm.html'], passos:[
     'Vale para negócios de <b>Mentoria</b> e <b>Clube</b> no pipeline de IA. Arraste o negócio para <b>Ganho</b> (ou a venda chega sozinha pelo Asaas).',
     'Na hora, o sistema cadastra a pessoa no portal Mãos na IA, copia os passos da jornada do produto com os prazos e marca o contato como cliente ativa.',

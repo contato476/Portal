@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Calendário de conteúdo · Jenneffer Prazeres</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="assets/shared.css">
+<style>
+/* Tela Calendário de conteúdo: o planejado do mês. Os extras ficam na tela Salvos.
+   Usa a mesma tabela (salvos_ideias), só os cartões com destino "calendario". */
+.cl-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.cl-toolbar .form-input{width:auto;padding:7px 11px;font-size:12.5px}
+.cl-search{min-width:190px}
+.cl-views{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.cl-views button{background:var(--dark3);border:none;color:var(--text2);padding:7px 14px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.cl-views button[aria-pressed="true"]{background:rgba(26,122,74,.2);color:#4ADE80}
+.cl-nav{display:inline-flex;align-items:center;gap:4px}
+.cl-nav button{background:var(--dark3);border:1px solid var(--border);color:var(--text2);border-radius:8px;min-width:34px;height:34px;cursor:pointer;font-family:inherit;font-size:14px}
+.cl-nav button:hover{color:var(--text);border-color:var(--border2)}
+.cl-mes{font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;min-width:170px;text-align:center;text-transform:capitalize}
+.cl-chips{display:flex;gap:6px;flex-wrap:wrap}
+.cl-chip{padding:6px 12px;border-radius:20px;font-size:12px;background:var(--dark3);border:1px solid var(--border);color:var(--text2);cursor:pointer;font-family:inherit}
+.cl-chip[aria-pressed="true"]{border-color:var(--green);color:#4ADE80;background:rgba(26,122,74,.15)}
+
+/* Visão de mês: uma grade de 7 colunas (segunda a domingo) */
+.cl-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cl-dow{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);padding:0 4px 4px}
+.cl-dia{background:var(--dark2);border:1px solid var(--border);border-radius:10px;min-height:118px;padding:7px;display:flex;flex-direction:column;gap:5px}
+.cl-dia.fora{opacity:.38}
+.cl-dia.hoje{border-color:var(--green)}
+.cl-dia.recesso{background:repeating-linear-gradient(135deg,rgba(227,179,65,.05) 0 8px,transparent 8px 16px),var(--dark2)}
+.cl-dia.dragover{background:rgba(26,122,74,.1)}
+.cl-num{font-size:12px;color:var(--text2);font-weight:600;display:flex;align-items:center;gap:6px}
+.cl-num .cl-sem{font-weight:400;color:var(--text3);display:none}
+.cl-dia.hoje .cl-num{color:#4ADE80}
+.cl-marca{font-size:10.5px;line-height:1.35;padding:3px 7px;border-radius:6px;border:1px dashed var(--border2);color:var(--text2);background:none;cursor:pointer;font-family:inherit;text-align:left;width:100%}
+.cl-marca.t-aula,.cl-marca.t-lancamento{border-color:rgba(167,139,250,.5);color:#A78BFA}
+.cl-marca.t-recesso{border-color:rgba(227,179,65,.5);color:var(--amber)}
+.cl-marca.t-gravacao{border-color:rgba(240,136,62,.5);color:#F0883E}
+.cl-peca{display:block;width:100%;text-align:left;font-family:inherit;color:var(--text);background:var(--dark3);border:1px solid var(--border);border-left:3px solid var(--cor,#8B949E);border-radius:7px;padding:6px 8px;font-size:11.8px;line-height:1.35;cursor:pointer}
+.cl-peca:hover{border-color:var(--border2);border-left-color:var(--cor,#8B949E)}
+.cl-peca small{display:block;font-size:10px;color:var(--text3);margin-bottom:2px;letter-spacing:.03em}
+.cl-peca.feito{opacity:.6}
+.cl-legenda{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 0;font-size:11.5px;color:var(--text3)}
+.cl-legenda span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--cor);margin-right:6px;vertical-align:-1px}
+
+/* Quadro em colunas e janela do cartão (mesmo desenho da tela Salvos) */
+.kanban.cal .kb-col{width:264px;min-width:264px;max-height:calc(100vh - 330px)}
+.kanban.cal .kb-card{cursor:grab;width:100%;text-align:left;font-family:inherit;color:inherit;display:block}
+.kanban.cal,.kanban.cal .kb-body,.modal.modal-xl,.dt-text{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+.kb-card .kc-tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
+.kb-card .kc-tags .badge{font-size:10px;padding:2px 7px}
+.kb-card .kc-flag{display:block;margin-top:7px;font-size:11px;color:var(--amber);line-height:1.4}
+.kb-card .kc-flag.ok{color:#4ADE80}
+.kb-empty{font-size:11.5px;color:var(--text3);padding:10px 6px;line-height:1.5;text-align:center}
+.kb-hint{font-size:10.5px;color:var(--text3);padding:0 13px 9px;line-height:1.4;border-bottom:1px solid var(--border)}
+.modal.modal-xl{width:860px}
+.dt-hd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.dt-title{font-family:'Cormorant Garamond',serif;font-size:24px;line-height:1.25;margin-bottom:14px}
+.dt-sec{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);margin:18px 0 6px}
+.dt-text{background:var(--dark3);border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:13.2px;line-height:1.65;color:var(--text);white-space:pre-line;max-height:340px;overflow:auto}
+.dt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.dt-log{font-size:12px;color:var(--text3);line-height:1.7}
+.dt-copy{float:right;font-size:11px;color:var(--text3);cursor:pointer;background:none;border:none;font-family:inherit;padding:2px 4px}
+.dt-copy:hover{color:var(--text)}
+.dt-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.f-err{font-size:12px;color:var(--red);margin-top:4px}
+.cl-datas-lista{max-height:240px;overflow:auto;margin-bottom:14px}
+.cl-data-linha{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.cl-data-linha b{font-weight:500}
+.cl-data-linha .acoes{margin-left:auto;display:flex;gap:6px}
+button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--green2);outline-offset:2px}
+
+@media (max-width:900px){
+  /* No celular e no tablet estreito, o mês vira uma lista: só os dias que têm algo. */
+  .cl-grade{grid-template-columns:1fr}
+  .cl-dow,.cl-dia.vazio,.cl-dia.fora{display:none}
+  .cl-dia{min-height:0}
+  .cl-num .cl-sem{display:inline}
+  .cl-peca,.cl-marca{font-size:13px;padding:11px 12px;min-height:44px}
+}
+@media (max-width:760px){
+  /* Topo: o título em cima e os botões lado a lado embaixo, sem espremer o nome da tela. */
+  .topbar{flex-wrap:wrap;gap:10px;padding:12px 14px}
+  .topbar-title{flex:1 1 100%}
+  .cl-acoes{width:100%;justify-content:flex-start!important}
+  .cl-acoes .btn{flex:1 1 auto;min-height:44px;justify-content:center}
+  .stats-row{grid-template-columns:repeat(2,1fr)}
+  .kanban.cal .kb-col{width:82vw;min-width:82vw}
+  .dt-meta{grid-template-columns:1fr}
+  .cl-chip,.cl-views button,.cl-nav button,.dt-actions .btn,.modal-footer .btn,.dt-copy{min-height:44px}
+  .cl-nav button{min-width:44px}
+  .cl-toolbar .form-input{min-height:44px}
+  .cl-search{width:100%!important}
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-logo-row">
+        <div class="sb-icon">⚡</div>
+        <div><div class="sb-name">Gestão</div><div class="sb-sub">Jenneffer Prazeres</div></div>
+      </div>
+    </div>
+    <nav class="sb-nav" id="sb-nav"></nav>
+    <div class="sb-footer">
+      <div class="sb-user">
+        <div class="sb-av" id="sb-av">J</div>
+        <div>
+          <div class="sb-user-name" id="sb-name">Admin</div>
+          <div class="sb-logout" onclick="doLogout()">Sair</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <div class="topbar">
+      <div class="topbar-title">Calendário de conteúdo</div>
+      <div class="cl-acoes" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="exportCSV()" title="Baixa as peças filtradas em CSV">Exportar CSV</button>
+        <button class="btn btn-ghost" onclick="abrirDatas()" title="Datas especiais, aulas, lançamentos e recesso">Datas especiais</button>
+        <button class="btn btn-primary" onclick="abrirPauta()">Nova pauta</button>
+      </div>
+    </div>
+    <div class="main-content">
+
+      <div class="stats-row">
+        <div class="stat"><div class="stat-label">Esta semana</div><div class="stat-val" id="st-semana">—</div><div class="stat-sub">peças com data de segunda a domingo</div></div>
+        <div class="stat"><div class="stat-label">Esperando você</div><div class="stat-val" id="st-aprovar" style="color:var(--amber)">—</div><div class="stat-sub">pautas, textos e artes para aprovar</div></div>
+        <div class="stat"><div class="stat-label">Para gravar</div><div class="stat-val" id="st-gravar" style="color:#F0883E">—</div><div class="stat-sub" id="st-gravar-sub">roteiros aprovados</div></div>
+        <div class="stat"><div class="stat-label">Postadas no mês</div><div class="stat-val" id="st-postado" style="color:#4ADE80">—</div><div class="stat-sub" id="st-postado-sub">do mês que está na tela</div></div>
+      </div>
+
+      <div id="cl-aviso"></div>
+
+      <div class="cl-toolbar">
+        <div class="cl-views" role="group" aria-label="Como ver o calendário">
+          <button type="button" id="vw-mes" aria-pressed="true" onclick="setView('mes')">Mês</button>
+          <button type="button" id="vw-quadro" aria-pressed="false" onclick="setView('quadro')">Quadro</button>
+        </div>
+        <div class="cl-nav" id="cl-nav">
+          <button type="button" onclick="mudarMes(-1)" aria-label="Mês anterior" title="Mês anterior">‹</button>
+          <div class="cl-mes" id="cl-mes" aria-live="polite"></div>
+          <button type="button" onclick="mudarMes(1)" aria-label="Próximo mês" title="Próximo mês">›</button>
+        </div>
+        <label class="sr-only" for="cl-periodo">Período</label>
+        <select class="form-input form-select" id="cl-periodo" onchange="mudarPeriodo()">
+          <option value="mes">Mês da tela</option>
+          <option value="hoje">Hoje</option>
+          <option value="semana">Esta semana</option>
+          <option value="ano">Este ano</option>
+          <option value="custom">Período personalizado</option>
+          <option value="tudo">Todo o período</option>
+        </select>
+        <span id="cl-custom" style="display:none;gap:6px;align-items:center">
+          <label class="sr-only" for="cl-de">De</label><input type="date" class="form-input" id="cl-de" onchange="render()">
+          <label class="sr-only" for="cl-ate">Até</label><input type="date" class="form-input" id="cl-ate" onchange="render()">
+        </span>
+        <div class="cl-chips" id="cl-chips" aria-label="Filtrar por formato"></div>
+        <label class="sr-only" for="cl-terr">Território</label>
+        <select class="form-input form-select" id="cl-terr" onchange="render()"></select>
+        <label class="sr-only" for="cl-acdv">ACDV</label>
+        <select class="form-input form-select" id="cl-acdv" onchange="render()"></select>
+        <label class="sr-only" for="cl-q">Buscar</label>
+        <input class="form-input cl-search" id="cl-q" placeholder="Buscar por pauta ou texto..." oninput="render()">
+      </div>
+
+      <div id="cl-corpo"><div class="loading">Carregando...</div></div>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Janela: o cartão aberto (pauta, texto, aprovação e histórico) -->
+<div class="overlay" id="modal-card">
+  <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="dt-title">
+    <div id="dt-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-card')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Janela: nova pauta ou edição da pauta -->
+<div class="overlay" id="modal-pauta">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pt-title">
+    <div class="modal-title" id="pt-title">Nova pauta</div>
+    <div class="form-group">
+      <label class="form-label" for="p-titulo">Pauta *</label>
+      <input class="form-input" id="p-titulo" maxlength="300" placeholder="A frase principal da peça" oninput="limparErro('p-titulo')">
+      <div class="f-err" id="err-p-titulo" role="alert"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="p-data">Dia de postar *</label>
+        <input class="form-input" type="date" id="p-data" oninput="limparErro('p-data')">
+        <div class="f-err" id="err-p-data" role="alert"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="p-fmt">Formato *</label>
+        <select class="form-input form-select" id="p-fmt"></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="p-acdv">ACDV</label>
+        <select class="form-input form-select" id="p-acdv"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="p-terr">Território</label>
+        <select class="form-input form-select" id="p-terr"></select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="p-resumo">O que a peça precisa dizer</label>
+      <textarea class="form-input" id="p-resumo" rows="4" maxlength="3000" placeholder="A ideia, o exemplo real, o convite no fim. O motor escreve o texto a partir daqui."></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-pauta')">Cancelar</button>
+      <button class="btn btn-primary" id="p-salvar" onclick="salvarPauta()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Janela: datas especiais -->
+<div class="overlay" id="modal-datas">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dd-title">
+    <div class="modal-title" id="dd-title">Datas especiais</div>
+    <div class="cl-datas-lista" id="dd-lista"></div>
+    <div class="form-section" id="dd-form-title">Nova data</div>
+    <div class="form-group">
+      <label class="form-label" for="d-titulo">O que acontece *</label>
+      <input class="form-input" id="d-titulo" maxlength="120" placeholder="Ex.: aula do Clube, recesso, Dia do Cliente" oninput="limparErro('d-titulo')">
+      <div class="f-err" id="err-d-titulo" role="alert"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="d-data">Dia *</label>
+        <input class="form-input" type="date" id="d-data" oninput="limparErro('d-data')">
+        <div class="f-err" id="err-d-data" role="alert"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="d-fim">Até (só para período)</label>
+        <input class="form-input" type="date" id="d-fim" oninput="limparErro('d-data')">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label" for="d-tipo">Tipo</label>
+        <select class="form-input form-select" id="d-tipo"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="d-nota">Observação</label>
+        <input class="form-input" id="d-nota" maxlength="500">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-datas')">Fechar</button>
+      <button class="btn btn-ghost" id="d-cancelar" style="display:none" onclick="limparFormData()">Cancelar edição</button>
+      <button class="btn btn-primary" id="d-salvar" onclick="salvarData()">Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Janela: confirmar exclusão (cartão arquivado ou data) -->
+<div class="overlay" id="modal-del">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dl-title">
+    <div class="modal-title" id="dl-title">Excluir de vez?</div>
+    <p id="dl-text" style="font-size:13.5px;color:var(--text2);line-height:1.6"></p>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-del')">Cancelar</button>
+      <button class="btn btn-danger" id="dl-ok" onclick="confirmarExclusao()">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/helpers.js"></script>
+<script src="assets/shared.js"></script>
+<script src="assets/timer.js"></script>
+<script>
+// ──────────── LISTAS FIXAS ────────────
+// As etapas são as mesmas da tela Salvos (coluna "stage"). Mudam só os nomes que fazem sentido no calendário.
+const ETAPAS = [
+  {id:'ideia',         label:'Pautas propostas',   cor:'#8B949E', dica:'O motor do calendário propõe. Aprove a pauta ou arquive.'},
+  {id:'quero_fazer',   label:'Pauta aprovada',     cor:'#2188FF', dica:'O motor escreve o texto na próxima rodada.'},
+  {id:'texto_aprovar', label:'Texto para aprovar', cor:'#E3B341', dica:'Leia, aprove ou peça ajuste.'},
+  {id:'gravar',        label:'Para gravar',        cor:'#F0883E', dica:'Só Reels. Grave, suba na pasta "bruto" e clique em Já gravei.'},
+  {id:'arte_aprovar',  label:'Arte ou vídeo para aprovar', cor:'#A78BFA', dica:'Aprove ou peça ajuste.'},
+  {id:'pronto',        label:'Pronto para postar', cor:'#22A060', dica:'Poste ou agende. Stories: é só falar no dia.'},
+  {id:'postado',       label:'Postado',            cor:'#4ADE80', dica:''},
+  {id:'nao_fazer',     label:'Arquivadas',         cor:'#6E7681', dica:'Fora do calendário. Dá para trazer de volta.'},
+];
+const NOME_ETAPA = Object.fromEntries(ETAPAS.map(e=>[e.id, e.label]));
+const COR_ETAPA  = Object.fromEntries(ETAPAS.map(e=>[e.id, e.cor]));
+const FORMATOS = {reels:'Reels', carrossel:'Carrossel', stories:'Stories', post:'Post'};
+const TERRITORIOS = {estrutura:'IA como estrutura de trabalho', gestao:'Gestão antes da automação', dados:'Dados que viram decisões', entrega:'Entrega de valor', bastidores:'Bastidores'};
+const TERR_CURTO  = {estrutura:'Estrutura', gestao:'Gestão', dados:'Dados', entrega:'Entrega', bastidores:'Bastidores'};
+const ACDV = {A:'Autoridade', C:'Conexão', D:'Desejo', V:'Venda'};
+const TIPOS_DATA = {data:'Data especial', aula:'Aula', lancamento:'Lançamento', recesso:'Recesso', gravacao:'Gravação'};
+const SQL_AVISO = 'Rode o <b>sql/77_calendario_conteudo.sql</b> no SQL Editor do Supabase e atualize a página.';
+const ehReels    = i => i.chosen_format === 'reels';
+const ehStories  = i => i.chosen_format === 'stories';
+const precisaArte = i => ['carrossel','post'].includes(i.chosen_format);   // carrossel e post têm arte feita pelo motor
+
+let items = [], datas = [];
+let temSql77 = true;                 // vira false se a tabela de datas ainda não existe
+let view = lerVisao();
+let mesRef = hojeSP().slice(0,7);    // AAAA-MM que está na tela
+let fmtFilter = new Set();
+let cardId = null, pautaId = null, dataId = null, dragId = null, del = null;
+
+function hojeSP(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date()); }
+function lerVisao(){ try{ return localStorage.getItem('calendario_visao') || 'mes' }catch(e){ return 'mes' } }
+const br = iso => iso ? iso.split('-').reverse().join('/') : '';
+const brCurto = iso => iso ? iso.slice(8,10)+'/'+iso.slice(5,7) : '';
+// Segunda-feira da semana de uma data (AAAA-MM-DD). Meio-dia evita erro de fuso.
+function segundaDe(iso){ const d = new Date(iso+'T12:00:00'); return addDaysISO(iso, -((d.getDay()+6)%7)); }
+
+window.addEventListener('DOMContentLoaded', () => { renderSidebar('calendario'); montarSelects(); requireAdmin(loadAll); });
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape') ['modal-del','modal-pauta','modal-datas','modal-card'].forEach(closeModal);
+});
+
+function montarSelects(){
+  const op = (obj, vazio) => (vazio?`<option value="">${vazio}</option>`:'') + Object.entries(obj).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  document.getElementById('cl-terr').innerHTML = op(TERRITORIOS, 'Todos os territórios');
+  document.getElementById('cl-acdv').innerHTML = op(ACDV, 'ACDV: todas');
+  document.getElementById('p-fmt').innerHTML   = op(FORMATOS);
+  document.getElementById('p-acdv').innerHTML  = op(ACDV, 'Sem letra');
+  document.getElementById('p-terr').innerHTML  = op(TERRITORIOS, 'Sem território');
+  document.getElementById('d-tipo').innerHTML  = op(TIPOS_DATA);
+}
+
+// ──────────── CARREGAR ────────────
+async function loadAll(){
+  const corpo = document.getElementById('cl-corpo');
+  corpo.innerHTML = '<div class="loading">Carregando...</div>';
+  const [pecas, dts] = await Promise.all([
+    sb.from('salvos_ideias').select('*').eq('destino','calendario').order('post_date',{ascending:true, nullsFirst:false}).limit(2000),
+    sb.from('calendario_datas').select('*').order('data',{ascending:true}).limit(1000),
+  ]);
+  if(pecas.error){
+    corpo.innerHTML = isMissingTable(pecas.error)
+      ? `<div class="empty">O quadro de conteúdo ainda não existe no banco. Rode os arquivos <b>sql/48</b> a <b>sql/59</b> e depois o <b>sql/77</b>.</div>`
+      : `<div class="empty">Não foi possível carregar o calendário. <button class="btn btn-ghost btn-sm" onclick="loadAll()">Tentar de novo</button></div>`;
+    return;
+  }
+  items = pecas.data || [];
+  temSql77 = !dts.error;
+  datas = dts.data || [];
+  document.getElementById('cl-aviso').innerHTML = temSql77 ? '' :
+    `<div class="note-box warn" style="margin-bottom:16px">Falta um passo para o calendário ficar completo (datas especiais, territórios e stories). ${SQL_AVISO}</div>`;
+  render();
+}
+
+// ──────────── FILTROS ────────────
+function setView(v){ view = v; try{ localStorage.setItem('calendario_visao', v) }catch(e){} render(); }
+function mudarMes(n){ mesRef = addMonthsISO(mesRef+'-01', n).slice(0,7); document.getElementById('cl-periodo').value = 'mes'; mudarPeriodo(); }
+function mudarPeriodo(){
+  document.getElementById('cl-custom').style.display = document.getElementById('cl-periodo').value==='custom' ? 'inline-flex' : 'none';
+  render();
+}
+function toggleFmt(f){ fmtFilter.has(f) ? fmtFilter.delete(f) : fmtFilter.add(f); render(); }
+function ultimoDia(mes){ return addDaysISO(addMonthsISO(mes+'-01', 1), -1); }
+
+// Devolve [de, ate] em AAAA-MM-DD, ou null para "todo o período".
+function intervalo(){
+  const p = document.getElementById('cl-periodo').value, hoje = hojeSP();
+  if(p==='mes')    return [mesRef+'-01', ultimoDia(mesRef)];
+  if(p==='hoje')   return [hoje, hoje];
+  if(p==='semana'){ const s = segundaDe(hoje); return [s, addDaysISO(s, 6)]; }
+  if(p==='ano')    return [hoje.slice(0,4)+'-01-01', hoje.slice(0,4)+'-12-31'];
+  if(p==='custom'){
+    const de = document.getElementById('cl-de').value, ate = document.getElementById('cl-ate').value;
+    return (de || ate) ? [de || '0000-01-01', ate || '9999-12-31'] : null;
+  }
+  return null;
+}
+// Filtros que não são de data (valem no mês e no quadro).
+function passa(i){
+  const q = document.getElementById('cl-q').value.trim().toLowerCase();
+  const t = document.getElementById('cl-terr').value, a = document.getElementById('cl-acdv').value;
+  if(fmtFilter.size && !fmtFilter.has(i.chosen_format || i.idea_format)) return false;
+  if(t && i.territorio !== t) return false;
+  if(a && !(i.idea_acdv||'').toUpperCase().startsWith(a)) return false;
+  if(q && ![i.idea_title,i.idea_outline,i.final_text,i.caption,i.notes].some(s=>(s||'').toLowerCase().includes(q))) return false;
+  return true;
+}
+function filtradas(){
+  const iv = intervalo();
+  // Peça sem data só aparece em "Todo o período".
+  return items.filter(i => passa(i) && (!iv || (i.post_date && i.post_date >= iv[0] && i.post_date <= iv[1])));
+}
+const filtrando = () => !!(document.getElementById('cl-q').value.trim() || fmtFilter.size || document.getElementById('cl-terr').value || document.getElementById('cl-acdv').value);
+
+// ──────────── DESENHAR ────────────
+function render(){
+  document.getElementById('vw-mes').setAttribute('aria-pressed', view==='mes');
+  document.getElementById('vw-quadro').setAttribute('aria-pressed', view==='quadro');
+  document.getElementById('cl-mes').textContent = new Date(mesRef+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long', year:'numeric'});
+  document.getElementById('cl-chips').innerHTML = Object.keys(FORMATOS).map(f=>
+    `<button type="button" class="cl-chip" aria-pressed="${fmtFilter.has(f)}" onclick="toggleFmt('${f}')">${FORMATOS[f]}</button>`).join('');
+  // Na visão de mês, quem manda é a navegação de mês: o seletor de período fica só para o quadro.
+  document.getElementById('cl-periodo').style.display = view==='mes' ? 'none' : '';
+  if(view==='mes') document.getElementById('cl-custom').style.display = 'none';
+  renderStats();
+  view==='mes' ? renderMes() : renderQuadro();
+}
+
+function renderStats(){
+  const hoje = hojeSP(), s = segundaDe(hoje), f = addDaysISO(s, 6);
+  const ativos = items.filter(i=>i.stage!=='nao_fazer');
+  const n = fn => ativos.filter(fn).length;
+  document.getElementById('st-semana').textContent = n(i=>i.post_date>=s && i.post_date<=f);
+  document.getElementById('st-aprovar').textContent = n(i=>!i.adjust_request && (i.stage==='ideia' || i.stage==='texto_aprovar' || (i.stage==='arte_aprovar' && (i.art_url||i.art_path))));
+  const grav = ativos.filter(i=>i.stage==='gravar');
+  document.getElementById('st-gravar').textContent = grav.length;
+  const prox = grav.map(i=>i.post_date).filter(Boolean).sort()[0];
+  document.getElementById('st-gravar-sub').textContent = prox ? `a próxima é para ${brCurto(prox)}` : 'roteiros aprovados';
+  document.getElementById('st-postado').textContent = n(i=>i.stage==='postado' && (i.post_date||'').startsWith(mesRef));
+  const doMes = n(i=>(i.post_date||'').startsWith(mesRef));
+  document.getElementById('st-postado-sub').textContent = `de ${doMes} ${doMes===1?'peça':'peças'} no mês da tela`;
+}
+
+function etiqueta(i){
+  return [FORMATOS[i.chosen_format||i.idea_format], i.idea_acdv ? (ACDV[i.idea_acdv[0]]||i.idea_acdv) : '', TERR_CURTO[i.territorio]].filter(Boolean).join(' · ');
+}
+
+// Visão de mês: semanas de segunda a domingo. Cada dia mostra as datas especiais e as peças.
+function renderMes(){
+  const primeiro = mesRef+'-01', ultimo = ultimoDia(mesRef);
+  const inicio = segundaDe(primeiro), fim = addDaysISO(segundaDe(ultimo), 6);
+  const hoje = hojeSP();
+  const lista = items.filter(i=>passa(i) && i.stage!=='nao_fazer' && i.post_date);
+  const nomes = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+  let html = nomes.map(d=>`<div class="cl-dow">${d}</div>`).join('');
+  let algum = false, n = 0;
+  for(let d = inicio; d <= fim; d = addDaysISO(d, 1), n++){
+    const marcas = datas.filter(x => d >= x.data && d <= (x.data_fim || x.data));
+    const pecas = lista.filter(i=>i.post_date===d);
+    const fora = !d.startsWith(mesRef);
+    if(!fora && (pecas.length || marcas.length)) algum = true;
+    const cls = ['cl-dia', fora?'fora':'', d===hoje?'hoje':'', marcas.some(m=>m.tipo==='recesso')?'recesso':'', (!pecas.length && !marcas.length)?'vazio':''].filter(Boolean).join(' ');
+    html += `<div class="${cls}" data-dia="${d}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="soltarNoDia(event,'${d}')">
+      <div class="cl-num">${Number(d.slice(8,10))}<span class="cl-sem">${nomes[n%7]}, ${brCurto(d)}</span></div>
+      ${marcas.map(m=>`<button type="button" class="cl-marca t-${m.tipo}" onclick="abrirDatas('${m.id}')" title="${escapeHtml(TIPOS_DATA[m.tipo]||'')}${m.nota?': '+escapeHtml(m.nota):''}">${escapeHtml(m.titulo)}</button>`).join('')}
+      ${pecas.map(i=>`<button type="button" class="cl-peca${['postado'].includes(i.stage)?' feito':''}" style="--cor:${COR_ETAPA[i.stage]}" draggable="true" ondragstart="dragId='${i.id}'" onclick="abrirCartao('${i.id}')" aria-label="${escapeHtml(NOME_ETAPA[i.stage])}: ${escapeHtml(i.idea_title||'')}"><small>${escapeHtml(etiqueta(i))}</small>${escapeHtml(i.idea_title||'Sem título')}</button>`).join('')}
+    </div>`;
+  }
+  const semData = items.filter(i=>passa(i) && i.stage!=='nao_fazer' && !i.post_date).length;
+  const vazio = !algum ? `<div class="empty">${filtrando() ? 'Nenhuma peça neste mês com esses filtros. Limpe a busca ou os filtros.' : 'Nenhuma peça neste mês ainda. O motor propõe o mês seguinte na última semana, e você pode criar uma agora em "Nova pauta".'}</div>` : '';
+  document.getElementById('cl-corpo').innerHTML = `<div class="cl-grade">${html}</div>${vazio}
+    <div class="cl-legenda">${ETAPAS.filter(e=>e.id!=='nao_fazer').map(e=>`<span style="--cor:${e.cor}">${e.label}</span>`).join('')}</div>
+    ${semData ? `<div class="note-box" style="margin-top:14px">${semData} ${semData===1?'peça está':'peças estão'} sem dia de postar. Veja no Quadro, em "Todo o período".</div>` : ''}`;
+}
+
+// Arrastar a peça para outro dia muda o dia de postar.
+async function soltarNoDia(ev, dia){
+  ev.preventDefault(); ev.currentTarget.classList.remove('dragover');
+  const i = items.find(x=>x.id===dragId); dragId = null;
+  if(!i || i.post_date===dia) return;
+  if(await update(i.id, {post_date:dia})){ showToast('Dia de postar: '+br(dia)); render(); }
+}
+
+// Recado curto no cartão: o que está esperando quem.
+function sinal(i){
+  if(i.adjust_request) return ['Ajuste pedido, com o motor', ''];
+  if(i.stage==='ideia') return ['Esperando a sua aprovação', 'ok'];
+  if(i.stage==='quero_fazer') return ['Na fila do motor', ''];
+  if(i.stage==='texto_aprovar') return ['Esperando a sua aprovação', 'ok'];
+  if(i.stage==='gravar') return i.pasta ? ['Esperando a sua gravação', 'ok'] : ['Pasta a caminho', ''];
+  if(i.stage==='arte_aprovar') return (i.art_url||i.art_path) ? ['Esperando a sua aprovação', 'ok'] : [ehReels(i)?'Vídeo em edição':'Arte em produção', ''];
+  return null;
+}
+function seloData(i){
+  if(!i.post_date) return '<span class="badge bg-gray">Sem data</span>';
+  const feito = ['pronto','postado','nao_fazer'].includes(i.stage);
+  const cor = feito ? 'bg-gray' : (i.post_date <= hojeSP() ? 'bg-red' : 'bg-amber');
+  return `<span class="badge ${cor}" title="Dia de postar">${brCurto(i.post_date)}${i.post_date.slice(0,4)!==hojeSP().slice(0,4)?'/'+i.post_date.slice(0,4):''}</span>`;
+}
+
+function renderQuadro(){
+  const lista = filtradas();
+  const html = ETAPAS.map(e=>{
+    const col = lista.filter(i=>i.stage===e.id).sort((a,b)=>(a.post_date||'9999')<(b.post_date||'9999')?-1:1);
+    return `<section class="kb-col" aria-label="${e.label}">
+      <div class="kb-hd"><span class="kb-dot" style="background:${e.cor}"></span><span class="kb-title">${e.label}</span><span class="kb-sum">${col.length}</span></div>
+      ${e.dica?`<div class="kb-hint">${e.dica}</div>`:''}
+      <div class="kb-body" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="soltar(event,'${e.id}')">
+        ${col.length ? col.map(i=>{ const s = sinal(i); return `<button type="button" class="kb-card" draggable="true" ondragstart="dragId='${i.id}'" onclick="abrirCartao('${i.id}')" aria-label="Abrir: ${escapeHtml(i.idea_title||'')}">
+          <span class="kc-tags">${seloData(i)}<span class="badge bg-green">${FORMATOS[i.chosen_format||i.idea_format]||''}</span>${i.idea_acdv?`<span class="badge bg-purple">${escapeHtml(i.idea_acdv)}</span>`:''}</span>
+          <span class="kb-card-title" style="display:block">${escapeHtml(i.idea_title||'Sem título')}</span>
+          <span class="kb-card-meta">${escapeHtml(TERRITORIOS[i.territorio]||'Sem território')}</span>
+          ${s?`<span class="kc-flag ${s[1]}">${s[0]}</span>`:''}
+        </button>`; }).join('') : `<div class="kb-empty">Nada aqui.</div>`}
+      </div>
+    </section>`;
+  }).join('');
+  const vazio = !lista.length ? `<div class="empty">${filtrando() || document.getElementById('cl-periodo').value!=='tudo' ? 'Nenhuma peça neste período com esses filtros. Troque o período ou limpe os filtros.' : 'O calendário está vazio. Crie a primeira peça em "Nova pauta".'}</div>` : '';
+  document.getElementById('cl-corpo').innerHTML = `<div class="kanban cal">${html}</div>${vazio}`;
+}
+
+// ──────────── MOVER ENTRE AS ETAPAS ────────────
+// Diz se você pode levar o cartão para a etapa, e o motivo quando não pode.
+// As mesmas regras valem no banco (sql/50, 54 e 77): aqui é só para explicar antes de tentar.
+function podeMover(i, para){
+  const de = i.stage;
+  if(de===para) return 'igual';
+  if(para==='nao_fazer') return true;
+  if(para==='ideia') return ['nao_fazer','quero_fazer'].includes(de) || 'Só volta para Pautas propostas o que está em Pauta aprovada ou Arquivadas.';
+  if(para==='quero_fazer') return ['ideia','nao_fazer'].includes(de) ? (i.chosen_format ? true : 'Escolha o formato da peça antes de aprovar.') : 'Este cartão já passou dessa etapa.';
+  if(para==='texto_aprovar'){
+    if(['gravar','pronto'].includes(de) && i.final_text) return (i.art_path || i.art_url) ? 'Este cartão já tem arte ou vídeo feitos com este texto.' : true;
+    return 'Quem traz o cartão para esta coluna é o motor, quando o texto fica pronto.';
+  }
+  if(para==='gravar'){
+    if(!ehReels(i)) return 'Para gravar é só de Reels.';
+    if(de==='texto_aprovar') return i.adjust_request ? 'Há um ajuste pedido neste roteiro. Espere a nova versão.' : true;
+    if(de==='pronto') return i.art_path ? 'Este Reels já tem vídeo editado.' : true;
+    return 'Para gravar vem depois do roteiro aprovado.';
+  }
+  if(para==='arte_aprovar'){
+    if(ehStories(i)) return 'Stories não têm arte do motor: do texto aprovado vão direto para Pronto.';
+    if(ehReels(i)) return de==='gravar' || 'O vídeo vem depois de Para gravar: grave e clique em Já gravei.';
+    if(de!=='texto_aprovar') return 'A arte vem depois do texto aprovado.';
+    return i.adjust_request ? 'Há um ajuste pedido neste texto. Espere a nova versão.' : true;
+  }
+  if(para==='pronto'){
+    if(de==='postado') return true;
+    if(i.adjust_request) return 'Há um ajuste pedido. Espere a nova versão.';
+    if(de==='texto_aprovar' || de==='gravar') return precisaArte(i) ? 'Esta peça passa pela arte antes de ficar pronta.' : true;
+    if(de==='arte_aprovar') return (i.art_path || (!ehReels(i) && i.art_url)) ? true : (ehReels(i) ? 'O vídeo ainda está em edição.' : 'A arte ainda está em produção.');
+    return 'Para ficar pronto, o cartão precisa de texto aprovado.';
+  }
+  if(para==='postado') return de==='pronto' || 'Só o que está em Pronto pode ser marcado como postado.';
+  return 'Movimento não permitido.';
+}
+
+async function moverPara(id, para){
+  const i = items.find(x=>x.id===id);
+  if(!i) return false;
+  const ok = podeMover(i, para);
+  if(ok==='igual') return false;
+  if(ok!==true){ showToast(ok, true); return false; }
+  if(await update(id, {stage:para})){
+    showToast('Movido para '+NOME_ETAPA[para]);
+    render();
+    if(cardId===id && document.getElementById('modal-card').classList.contains('open')) desenharCartao();
+    return true;
+  }
+  return false;
+}
+function soltar(ev, etapa){
+  ev.preventDefault(); ev.currentTarget.classList.remove('dragover');
+  if(dragId){ moverPara(dragId, etapa); dragId = null; }
+}
+
+// ──────────── O CARTÃO ABERTO ────────────
+function abrirCartao(id){ cardId = id; desenharCartao(); openModal('modal-card'); }
+
+function desenharCartao(){
+  const i = items.find(x=>x.id===cardId);
+  if(!i){ closeModal('modal-card'); return; }
+  const esc = escapeHtml, fmt = i.chosen_format;
+  const texto = (label, campo) => i[campo] ? `<div class="dt-sec">${label} <button type="button" class="dt-copy" onclick="copiar('${i.id}','${campo}')">copiar</button></div><div class="dt-text">${esc(i[campo])}</div>` : '';
+  const rotulo = fmt==='reels' ? 'Roteiro do Reels' : fmt==='stories' ? 'Stories, tela a tela' : fmt==='post' ? 'Texto do post' : 'Texto do carrossel, slide a slide';
+  const pedido = i.adjust_request ? `<div class="note-box warn" style="margin-top:14px"><b>Ajuste pedido:</b> ${esc(i.adjust_request)}<br>O motor traz a nova versão na próxima rodada.</div>` : '';
+  const ajuste = `<div class="dt-sec">Pedir ajuste</div>
+    <label class="sr-only" for="dt-ajuste">O que mudar</label>
+    <textarea class="form-input" id="dt-ajuste" rows="3" maxlength="1000" placeholder="Diga o que mudar. Ex.: deixar a abertura mais direta, trocar o exemplo, manter a minha brincadeira do começo."></textarea>
+    <div class="f-err" id="err-dt-ajuste" role="alert"></div>`;
+  const arquivo = (i.art_url||i.art_path) ? `<div class="dt-sec">${ehReels(i)?'Vídeo editado':'Arte'}</div><div class="dt-text" style="max-height:none">${i.art_url?`<a href="${esc(i.art_url)}" target="_blank" rel="noopener noreferrer" style="color:#60A5FA">Abrir a prévia</a><br>`:''}${i.art_path?esc(i.art_path):''}</div>` : '';
+  const textos = texto(rotulo, 'final_text') + texto('Legenda, convite e hashtags', 'caption');
+
+  let corpo = '', acoes = '';
+  if(i.stage==='ideia' || i.stage==='quero_fazer' || i.stage==='nao_fazer'){
+    corpo = (i.idea_outline ? `<div class="dt-sec">O que a peça precisa dizer</div><div class="dt-text">${esc(i.idea_outline)}</div>` : '') + textos;
+    acoes = i.stage==='ideia'
+      ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','quero_fazer')">Aprovar a pauta</button>
+         <button class="btn btn-ghost" onclick="abrirPauta('${i.id}')">Editar a pauta</button>
+         <button class="btn btn-ghost" onclick="moverPara('${i.id}','nao_fazer')">Arquivar</button>`
+      : i.stage==='quero_fazer'
+      ? `<div class="note-box" style="flex:1 1 100%">Na fila do motor. O texto chega na próxima rodada.</div>
+         <button class="btn btn-ghost" onclick="abrirPauta('${i.id}')">Editar a pauta</button>
+         <button class="btn btn-ghost" onclick="moverPara('${i.id}','ideia')">Voltar para Pautas propostas</button>`
+      : `<button class="btn btn-primary" onclick="moverPara('${i.id}','ideia')">Trazer de volta</button>
+         <button class="btn btn-danger" onclick="pedirExclusao('cartao','${i.id}')">Excluir de vez</button>`;
+  }
+  else if(i.stage==='texto_aprovar'){
+    corpo = textos + (pedido || ajuste);
+    const aprovar = precisaArte(i) ? ['arte_aprovar','Aprovar o texto e pedir a arte'] : ehReels(i) ? ['gravar','Aprovar o roteiro e gravar'] : ['pronto','Aprovar o texto'];
+    acoes = i.adjust_request ? '' : `<button class="btn btn-primary" onclick="moverPara('${i.id}','${aprovar[0]}')">${aprovar[1]}</button>
+      <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>
+      ${ehReels(i)?`<button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Aprovar sem edição do motor</button>`:''}`;
+  }
+  else if(i.stage==='gravar'){
+    corpo = (i.pasta
+      ? `<div class="dt-sec">Onde subir os vídeos <button type="button" class="dt-copy" onclick="copiar('${i.id}','pasta')">copiar</button></div><div class="dt-text" style="max-height:none">${esc(i.pasta)}\\bruto<br><span style="color:var(--text2)">Grave na vertical e suba pelo aplicativo do Google Drive. Pode mandar mais de um take. Depois clique em "Já gravei".</span></div>`
+      : `<div class="note-box">O motor cria a pasta da peça no Drive na próxima rodada e o caminho aparece aqui.</div>`) + textos;
+    acoes = `<button class="btn btn-primary" ${i.pasta?'':'disabled'} onclick="moverPara('${i.id}','arte_aprovar')">Já gravei, pode editar</button>
+      <button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')" title="Para quando você mesma vai editar o vídeo">Vou editar eu mesma</button>
+      ${podeMover(i,'texto_aprovar')===true?`<button class="btn btn-ghost" onclick="moverPara('${i.id}','texto_aprovar')">Voltar para o texto</button>`:''}`;
+  }
+  else if(i.stage==='arte_aprovar'){
+    const tem = i.art_path || (!ehReels(i) && i.art_url);
+    corpo = (tem ? arquivo : `<div class="note-box">${ehReels(i)?'Vídeo em edição':'Arte em produção'}. O motor entrega na próxima rodada.</div>`) + textos + (pedido || (tem ? ajuste : ''));
+    acoes = (tem && !i.adjust_request) ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','pronto')">Aprovar ${ehReels(i)?'o vídeo':'a arte'}</button>
+      <button class="btn btn-ghost" onclick="pedirAjuste()">Pedir ajuste</button>` : '';
+  }
+  else {  // pronto ou postado
+    corpo = arquivo + textos;
+    acoes = i.stage==='pronto'
+      ? `<button class="btn btn-primary" onclick="moverPara('${i.id}','postado')">Marcar como postado</button>
+         ${podeMover(i,'texto_aprovar')===true?`<button class="btn btn-ghost" onclick="moverPara('${i.id}','texto_aprovar')">Voltar para o texto</button>`:''}`
+      : `<button class="btn btn-ghost" onclick="moverPara('${i.id}','pronto')">Voltar para Pronto</button>`;
+  }
+  if(!['nao_fazer','postado','ideia'].includes(i.stage)) acoes += `<button class="btn btn-ghost" onclick="moverPara('${i.id}','nao_fazer')">Arquivar</button>`;
+
+  // Histórico: trocas de etapa e pedidos de ajuste (os ajustes passam a ficar guardados com o sql/77).
+  const hist = (i.log||[]).map(l => l.ajuste
+    ? `${esc(l.quando)}: ajuste pedido em ${esc(NOME_ETAPA[l.etapa]||l.etapa||'')}: "${esc(l.ajuste)}"`
+    : `${esc(l.quando)}: ${esc(NOME_ETAPA[l.de]||l.de||'')} para ${esc(NOME_ETAPA[l.para]||l.para||'')}`).join('<br>');
+  const op = (obj, atual, vazio) => `<option value="">${vazio}</option>` + Object.entries(obj).map(([v,l])=>`<option value="${v}" ${atual===v?'selected':''}>${l}</option>`).join('');
+
+  document.getElementById('dt-body').innerHTML = `
+    <div class="dt-hd">
+      <span class="badge bg-gray">${NOME_ETAPA[i.stage]||''}</span>
+      ${fmt?`<span class="badge bg-green">${FORMATOS[fmt]||''}</span>`:''}
+      ${seloData(i)}
+    </div>
+    <div class="dt-title" id="dt-title">${esc(i.idea_title || 'Sem título')}</div>
+    ${i.motor_note?`<div class="note-box" style="margin-bottom:6px"><b>Observação:</b> ${esc(i.motor_note)}</div>`:''}
+    <div class="dt-meta">
+      <div><label class="form-label" for="dt-data">Dia de postar</label><input class="form-input" type="date" id="dt-data" value="${esc(i.post_date||'')}" onchange="salvarCampo('post_date', this.value)"></div>
+      <div><label class="form-label" for="dt-acdv">ACDV</label><select class="form-input form-select" id="dt-acdv" onchange="salvarCampo('idea_acdv', this.value)">${op(ACDV, (i.idea_acdv||'')[0], 'Sem letra')}</select></div>
+      <div><label class="form-label" for="dt-terr">Território</label><select class="form-input form-select" id="dt-terr" onchange="salvarCampo('territorio', this.value)">${op(TERRITORIOS, i.territorio, 'Sem território')}</select></div>
+    </div>
+    ${corpo}
+    <div class="dt-actions">${acoes}</div>
+    <div class="dt-sec">Anotações</div>
+    <label class="sr-only" for="dt-notas">Anotações</label>
+    <textarea class="form-input" id="dt-notas" rows="2" maxlength="2000" placeholder="História real que combina, lembrete de gravação..." onblur="salvarNotas(this.value)">${esc(i.notes||'')}</textarea>
+    ${hist?`<details style="margin-top:12px"><summary style="cursor:pointer;font-size:12.5px;color:var(--text2);padding:6px 0">Histórico</summary><div class="dt-log">${hist}</div></details>`:''}`;
+}
+
+async function salvarCampo(campo, valor){
+  const patch = {[campo]: valor || null};
+  if(campo==='post_date' && !valor){ showToast('Peça do calendário precisa de um dia de postar.', true); desenharCartao(); return; }
+  if(await update(cardId, patch)){ showToast('Salvo'); render(); }
+  else desenharCartao();
+}
+async function salvarNotas(v){
+  const i = items.find(x=>x.id===cardId);
+  if(!i || (i.notes||'')===v) return;
+  if(await update(cardId, {notes: v || null})) showToast('Anotação salva');
+}
+async function pedirAjuste(){
+  const campo = document.getElementById('dt-ajuste'), v = campo?.value.trim();
+  if(!v){ document.getElementById('err-dt-ajuste').textContent = 'Escreva o que você quer mudar.'; campo?.focus(); return; }
+  if(await update(cardId, {adjust_request: v.slice(0,1000)})){ showToast('Ajuste enviado ao motor'); render(); desenharCartao(); }
+}
+function copiar(id, campo){
+  const i = items.find(x=>x.id===id);
+  navigator.clipboard.writeText(i?.[campo]||'').then(()=>showToast('Copiado'), ()=>showToast('Não foi possível copiar.', true));
+}
+
+// Grava no banco e atualiza a cópia da tela. Devolve true quando deu certo.
+async function update(id, patch){
+  const {data, error} = await sb.from('salvos_ideias').update(patch).eq('id', id).select().single();
+  if(error){
+    showToast(isMissingTable(error) || /territorio|chosen_format_chk/.test(error.message||'') ? 'Falta rodar o sql/77_calendario_conteudo.sql no Supabase.' : 'Não foi possível salvar. Tente de novo.', true);
+    return false;
+  }
+  Object.assign(items.find(x=>x.id===id), data || patch);
+  return true;
+}
+
+// ──────────── NOVA PAUTA E EDIÇÃO ────────────
+function limparErro(id){ const e = document.getElementById('err-'+id); if(e) e.textContent = ''; }
+function abrirPauta(id){
+  pautaId = id || null;
+  const i = id ? items.find(x=>x.id===id) : null;
+  document.getElementById('pt-title').textContent = i ? 'Editar a pauta' : 'Nova pauta';
+  document.getElementById('p-titulo').value = i?.idea_title || '';
+  document.getElementById('p-data').value   = i?.post_date || '';
+  document.getElementById('p-fmt').value    = i?.chosen_format || 'reels';
+  document.getElementById('p-acdv').value   = (i?.idea_acdv||'')[0] || '';
+  document.getElementById('p-terr').value   = i?.territorio || '';
+  document.getElementById('p-resumo').value = i?.idea_outline || '';
+  ['p-titulo','p-data'].forEach(limparErro);
+  closeModal('modal-card');
+  openModal('modal-pauta');
+  document.getElementById('p-titulo').focus();
+}
+async function salvarPauta(){
+  const titulo = document.getElementById('p-titulo').value.trim();
+  const data = document.getElementById('p-data').value;
+  let ok = true;
+  if(!titulo){ document.getElementById('err-p-titulo').textContent = 'Escreva a pauta em uma frase.'; ok = false; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(data)){ document.getElementById('err-p-data').textContent = 'Escolha o dia de postar.'; ok = false; }
+  if(!ok) return;
+  const fmt = document.getElementById('p-fmt').value;
+  const patch = {
+    idea_title: titulo.slice(0,300), post_date: data, chosen_format: fmt, idea_format: fmt,
+    idea_acdv: document.getElementById('p-acdv').value || null,
+    territorio: document.getElementById('p-terr').value || null,
+    idea_outline: document.getElementById('p-resumo').value.trim().slice(0,3000) || null,
+  };
+  const btn = document.getElementById('p-salvar'); btn.disabled = true;
+  let certo;
+  if(pautaId){
+    certo = await update(pautaId, patch);
+  } else {
+    // Pauta criada por você já entra aprovada: o motor escreve o texto na próxima rodada.
+    const chave = 'cal-manual-' + Date.now().toString(36);
+    const {data: novo, error} = await sb.from('salvos_ideias').insert({...patch,
+      origin:'calendario', central_id:chave, source_url:'central:'+chave, creator:'Calendário do mês',
+      destino:'calendario', stage:'quero_fazer', status:'vou_postar', fit:5, analyzed_at:new Date().toISOString()}).select().single();
+    certo = !error;
+    if(error) showToast(isMissingTable(error) || /territorio|chosen_format_chk/.test(error.message||'') ? 'Falta rodar o sql/77_calendario_conteudo.sql no Supabase.' : 'Não foi possível criar a pauta. Tente de novo.', true);
+    else items.push(novo);
+  }
+  btn.disabled = false;
+  if(!certo) return;
+  closeModal('modal-pauta');
+  showToast(pautaId ? 'Pauta salva' : 'Pauta criada. O motor escreve o texto na próxima rodada.');
+  mesRef = data.slice(0,7);
+  render();
+}
+
+// ──────────── DATAS ESPECIAIS ────────────
+function abrirDatas(id){
+  if(!temSql77){ showToast('Falta rodar o sql/77_calendario_conteudo.sql no Supabase.', true); return; }
+  limparFormData();
+  desenharDatas();
+  openModal('modal-datas');
+  if(id) editarData(id);
+}
+function desenharDatas(){
+  const lista = datas.filter(d => (d.data_fim||d.data) >= addDaysISO(hojeSP(), -31));
+  document.getElementById('dd-lista').innerHTML = lista.length ? lista.map(d=>`
+    <div class="cl-data-linha">
+      <span class="badge bg-gray">${br(d.data).slice(0,5)}${d.data_fim?' a '+br(d.data_fim).slice(0,5):''}</span>
+      <span><b>${escapeHtml(d.titulo)}</b><br><span style="color:var(--text3);font-size:11.5px">${escapeHtml(TIPOS_DATA[d.tipo]||'')}${d.nota?' · '+escapeHtml(d.nota):''}</span></span>
+      <span class="acoes">
+        <button class="btn btn-ghost btn-sm" onclick="editarData('${d.id}')">Editar</button>
+        <button class="btn btn-ghost btn-sm" onclick="pedirExclusao('data','${d.id}')">Excluir</button>
+      </span>
+    </div>`).join('') : '<div class="empty">Nenhuma data marcada. Adicione aulas, lançamentos, recesso e datas comemorativas que você quer trabalhar.</div>';
+}
+function limparFormData(){
+  dataId = null;
+  ['d-titulo','d-data','d-fim','d-nota'].forEach(id=>document.getElementById(id).value = '');
+  document.getElementById('d-tipo').value = 'data';
+  document.getElementById('dd-form-title').textContent = 'Nova data';
+  document.getElementById('d-salvar').textContent = 'Adicionar';
+  document.getElementById('d-cancelar').style.display = 'none';
+  ['d-titulo','d-data'].forEach(limparErro);
+}
+function editarData(id){
+  const d = datas.find(x=>x.id===id); if(!d) return;
+  dataId = id;
+  document.getElementById('d-titulo').value = d.titulo;
+  document.getElementById('d-data').value = d.data;
+  document.getElementById('d-fim').value = d.data_fim || '';
+  document.getElementById('d-tipo').value = d.tipo;
+  document.getElementById('d-nota').value = d.nota || '';
+  document.getElementById('dd-form-title').textContent = 'Editar data';
+  document.getElementById('d-salvar').textContent = 'Salvar';
+  document.getElementById('d-cancelar').style.display = '';
+  document.getElementById('d-titulo').focus();
+}
+async function salvarData(){
+  const titulo = document.getElementById('d-titulo').value.trim();
+  const data = document.getElementById('d-data').value, fim = document.getElementById('d-fim').value;
+  let ok = true;
+  if(!titulo){ document.getElementById('err-d-titulo').textContent = 'Diga o que acontece nesse dia.'; ok = false; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(data)){ document.getElementById('err-d-data').textContent = 'Escolha o dia.'; ok = false; }
+  else if(fim && fim < data){ document.getElementById('err-d-data').textContent = 'O fim do período precisa ser depois do começo.'; ok = false; }
+  if(!ok) return;
+  const linha = {titulo: titulo.slice(0,120), data, data_fim: fim || null, tipo: document.getElementById('d-tipo').value,
+                 nota: document.getElementById('d-nota').value.trim().slice(0,500) || null};
+  const btn = document.getElementById('d-salvar'); btn.disabled = true;
+  const r = dataId ? await sb.from('calendario_datas').update(linha).eq('id', dataId).select().single()
+                   : await sb.from('calendario_datas').insert(linha).select().single();
+  btn.disabled = false;
+  if(r.error){ showToast(r.error.code==='23505' ? 'Já existe uma data com esse nome nesse dia.' : 'Não foi possível salvar a data. Tente de novo.', true); return; }
+  if(dataId) Object.assign(datas.find(x=>x.id===dataId), r.data); else datas.push(r.data);
+  datas.sort((a,b)=>a.data<b.data?-1:1);
+  showToast(dataId ? 'Data salva' : 'Data adicionada');
+  limparFormData(); desenharDatas(); render();
+}
+
+// ──────────── EXCLUIR (sempre com confirmação) ────────────
+function pedirExclusao(tipo, id){
+  del = {tipo, id};
+  const nome = tipo==='data' ? datas.find(x=>x.id===id)?.titulo : items.find(x=>x.id===id)?.idea_title;
+  document.getElementById('dl-text').textContent = tipo==='data'
+    ? `A data "${nome}" sai do calendário. As peças não são afetadas.`
+    : `A peça "${nome}" sai do sistema e não volta. Se quiser só tirar do caminho, ela já está em Arquivadas.`;
+  openModal('modal-del');
+  document.getElementById('dl-ok').focus();
+}
+async function confirmarExclusao(){
+  if(!del) return;
+  // Peça: só exclui de vez o que já está arquivado (a condição vai junto na consulta).
+  const r = del.tipo==='data' ? await sb.from('calendario_datas').delete().eq('id', del.id)
+                              : await sb.from('salvos_ideias').delete().eq('id', del.id).eq('stage','nao_fazer').eq('destino','calendario');
+  closeModal('modal-del');
+  if(r.error){ showToast('Não foi possível excluir. Tente de novo.', true); return; }
+  if(del.tipo==='data'){ datas = datas.filter(x=>x.id!==del.id); desenharDatas(); }
+  else { items = items.filter(x=>x.id!==del.id); closeModal('modal-card'); }
+  showToast('Excluído');
+  del = null; render();
+}
+
+// ──────────── EXPORTAR ────────────
+// CSV com ponto e vírgula e marca de UTF-8, para abrir certo no Excel em português.
+function exportCSV(){
+  const lista = (view==='mes' ? items.filter(i=>passa(i) && (i.post_date||'').startsWith(mesRef)) : filtradas())
+    .slice().sort((a,b)=>(a.post_date||'9999')<(b.post_date||'9999')?-1:1);
+  if(!lista.length){ showToast('Nada para exportar com esses filtros.', true); return; }
+  const cols = [['post_date','Dia de postar'],['chosen_format','Formato'],['idea_acdv','ACDV'],['territorio','Território'],
+    ['stage','Etapa'],['idea_title','Pauta'],['final_text','Texto'],['caption','Legenda'],['notes','Anotações']];
+  const valor = (i,c) => c==='post_date' ? br(i[c]) : c==='chosen_format' ? (FORMATOS[i[c]]||'') : c==='territorio' ? (TERRITORIOS[i[c]]||'')
+                       : c==='stage' ? (NOME_ETAPA[i[c]]||'') : c==='idea_acdv' ? (ACDV[(i[c]||'')[0]]||i[c]||'') : i[c];
+  const cel = v => { let s = v==null ? '' : String(v);
+    if(/^[=+\-@]/.test(s)) s = "'"+s;                       // evita fórmula ao abrir na planilha
+    return '"'+s.replace(/"/g,'""')+'"'; };
+  const linhas = [cols.map(c=>cel(c[1])).join(';')].concat(lista.map(i=>cols.map(c=>cel(valor(i,c[0]))).join(';')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿'+linhas.join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = `calendario_conteudo_${view==='mes'?mesRef:hojeSP()}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+  showToast('Arquivo baixado');
+}
+</script>
+</body>
+</html>
