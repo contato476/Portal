@@ -251,21 +251,60 @@ async function kbSalvarStatus(id, status, aviso){
 
 // ──────────── TAREFAS DIÁRIAS ────────────
 // Última coluna do quadro: o que precisa ser feito todo dia. É só um
-// lembrete, sem check e sem status, por isso não aceita arrastar tarefa
-// para cá. Mora na tabela tarefas_diarias (sql/33), carregada uma vez
-// por tela aberta; as recargas do quadro reaproveitam o que já veio.
+// lembrete, sem status, por isso não aceita arrastar tarefa para cá.
+// Mora na tabela tarefas_diarias (sql/33), carregada uma vez por tela
+// aberta; as recargas do quadro reaproveitam o que já veio.
+//
+// Desde o sql/83 um lembrete pode ter DATA (aparece só naquele dia),
+// GRUPO (etiqueta, ex.: Clube), MENSAGEM pronta para copiar e IMAGEM.
+// É assim que entram os rituais do grupo do Clube: um por dia útil.
+// Lembrete sem data continua igual: aparece todo dia.
 let _kbDiarias = null;         // null = ainda não carregou; {erro:true} = falhou
 let _kbDiariaEditando = null;  // id do lembrete em edição, ou 'nova'
+let _kbDiariasCompleto = true; // false = o sql/83 ainda não rodou (só título)
 
 const KB_ICONE_REPETE = `<svg class="kd-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`;
 const KB_ICONE_EDITAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`;
 const KB_ICONE_TIRAR  = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const KB_ICONE_COPIAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const KB_ICONE_CHECK  = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+const KB_ICONE_IMAGEM = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>`;
+
+const KB_DIAS_SEMANA = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+
+// Hoje no fuso de São Paulo, no formato do banco (aaaa-mm-dd).
+// 'en-CA' é só um jeito de o navegador devolver a data nesse formato.
+function kbHojeSP(){
+  return new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo'}).format(new Date());
+}
+// "2027-01-11" vira "segunda, 11/01". O meio-dia evita a data voltar um dia por causa do fuso.
+function kbDataCurta(iso){
+  const d = new Date(iso+'T12:00:00');
+  return KB_DIAS_SEMANA[d.getDay()] + ', ' + iso.slice(8,10) + '/' + iso.slice(5,7);
+}
+// Só aceita imagem em endereço https ou em pasta do próprio sistema.
+// Assim um texto qualquer no campo nunca vira um link perigoso.
+function kbImagemSegura(url){
+  return typeof url==='string' && /^(https:\/\/|assets\/)[^\s"'<>]+$/.test(url) ? url : '';
+}
 
 async function kbCarregarDiarias(){
-  const {data, error} = await sb.from('tarefas_diarias')
-    .select('id,titulo,ordem')
+  const hoje = kbHojeSP();
+  // Busca os lembretes sem data e os de hoje em diante.
+  let {data, error} = await sb.from('tarefas_diarias')
+    .select('id,titulo,ordem,data,grupo,mensagem,imagem_url,enviado_em')
     .is('arquivado_em', null)
-    .order('ordem').order('created_at');
+    .or('data.is.null,data.gte.'+hoje)
+    .order('data', {nullsFirst:true}).order('ordem').order('created_at')
+    .limit(1000);
+  _kbDiariasCompleto = !error;
+  if(error){
+    // O sql/83 ainda não rodou: a tabela só tem o título. Carrega do jeito antigo.
+    ({data, error} = await sb.from('tarefas_diarias')
+      .select('id,titulo,ordem')
+      .is('arquivado_em', null)
+      .order('ordem').order('created_at'));
+  }
   _kbDiarias = error ? {erro:true} : (data||[]);
   kbRedesenharDiarias();
 }
@@ -279,45 +318,92 @@ function kbRedesenharDiarias(){
 
 function kbColunaDiarias(){
   const lista = Array.isArray(_kbDiarias) ? _kbDiarias : [];
+  const hoje = kbHojeSP();
+  const fixos    = lista.filter(d=>!d.data);
+  const deHoje   = lista.filter(d=>d.data===hoje);
+  const proximos = lista.filter(d=>d.data && d.data>hoje).slice(0, 5);
+  const desenha  = d => d.id===_kbDiariaEditando ? kbFormDiaria(d) : kbItemDiaria(d);
   let corpo;
   if(_kbDiarias===null)     corpo = '<div class="kb-more">carregando…</div>';
   else if(_kbDiarias.erro)  corpo = `<div class="kd-vazio">Não foi possível carregar os lembretes.
                                        <button type="button" class="tk-subadd" onclick="kbCarregarDiarias()">Tentar de novo</button></div>`;
   else {
-    corpo = (_kbDiariaEditando==='nova' ? kbFormDiaria('nova', '') : '')
-      + lista.map(d=> d.id===_kbDiariaEditando ? kbFormDiaria(d.id, d.titulo) : kbItemDiaria(d)).join('');
+    corpo = (_kbDiariaEditando==='nova' ? kbFormDiaria(null) : '');
+    if(deHoje.length)
+      corpo += `<div class="kd-secao">Hoje · ${kbDataCurta(hoje)}</div>` + deHoje.map(desenha).join('');
+    if(fixos.length)
+      corpo += (deHoje.length ? '<div class="kd-secao">Todo dia</div>' : '') + fixos.map(desenha).join('');
+    if(proximos.length)
+      corpo += `<details class="kd-proximos"${proximos.some(d=>d.id===_kbDiariaEditando)?' open':''}>
+                  <summary>Próximos dias</summary>${proximos.map(desenha).join('')}</details>`;
     if(!lista.length && _kbDiariaEditando!=='nova')
       corpo = `<div class="kd-vazio">Anote aqui o que precisa ser feito todo dia, para não esquecer.
                  <button type="button" class="tk-subadd" onclick="kbDiariaNova()">+ Adicionar lembrete</button></div>`;
   }
+  // O número do topo conta o que é de hoje: fixos mais os com data de hoje ainda não enviados.
+  const total = fixos.length + deHoje.filter(d=>!d.enviado_em).length;
   return `
     <div class="kb-hd">
       <div class="kb-dot" style="background:#60A5FA"></div>
-      <div class="kb-title" title="Lembretes de todo dia. Não precisam de check.">Tarefas diárias</div>
-      <div class="kb-sum">${lista.length||''}</div>
+      <div class="kb-title" title="Lembretes de todo dia e mensagens com data marcada.">Tarefas diárias</div>
+      <div class="kb-sum">${total||''}</div>
       <button class="kb-add" title="Novo lembrete diário" aria-label="Novo lembrete diário" onclick="kbDiariaNova()">＋</button>
     </div>
     <div class="kb-body">${corpo}</div>`;
 }
 
 function kbItemDiaria(d){
-  return `
-    <div class="kd-item">
-      ${KB_ICONE_REPETE}
-      <span class="kd-txt">${escapeHtml(d.titulo)}</span>
+  const acoes = `
       <span class="kd-acoes">
         <button type="button" class="kd-btn" title="Editar" aria-label="Editar: ${escapeHtml(d.titulo)}" onclick="kbDiariaEditar('${d.id}')">${KB_ICONE_EDITAR}</button>
         <button type="button" class="kd-btn" title="Tirar da lista" aria-label="Tirar da lista: ${escapeHtml(d.titulo)}" onclick="kbDiariaTirar('${d.id}')">${KB_ICONE_TIRAR}</button>
-      </span>
+      </span>`;
+  // Lembrete simples (sem data, sem mensagem): igual ao de sempre.
+  if(!d.data && !d.mensagem && !d.grupo)
+    return `
+    <div class="kd-item">
+      ${KB_ICONE_REPETE}
+      <span class="kd-txt">${escapeHtml(d.titulo)}</span>${acoes}
+    </div>`;
+  // Lembrete com data, grupo ou mensagem: cartão com etiqueta, texto e botões.
+  const img = kbImagemSegura(d.imagem_url);
+  return `
+    <div class="kd-item kd-ritual${d.enviado_em?' enviado':''}">
+      <div class="kd-topo">
+        ${d.grupo ? `<span class="kd-grupo">${escapeHtml(d.grupo)}</span>` : ''}
+        ${d.data ? `<span class="kd-data">${kbDataCurta(d.data)}</span>` : ''}${acoes}
+      </div>
+      <div class="kd-txt">${escapeHtml(d.titulo)}</div>
+      ${d.mensagem ? `<div class="kd-msg" title="${escapeHtml(d.mensagem)}">${escapeHtml(d.mensagem)}</div>` : ''}
+      <div class="kd-botoes">
+        ${d.mensagem ? `<button type="button" class="kd-acao" onclick="kbDiariaCopiar('${d.id}')">${KB_ICONE_COPIAR}Copiar mensagem</button>` : ''}
+        ${img ? `<a class="kd-acao" href="${escapeHtml(img)}" target="_blank" rel="noopener">${KB_ICONE_IMAGEM}Imagem</a>` : ''}
+        ${d.data ? `<button type="button" class="kd-acao${d.enviado_em?' on':''}" aria-pressed="${d.enviado_em?'true':'false'}" onclick="kbDiariaEnviada('${d.id}')">${KB_ICONE_CHECK}${d.enviado_em?'Enviada':'Marcar enviada'}</button>` : ''}
+      </div>
     </div>`;
 }
 
-function kbFormDiaria(id, titulo){
+// Formulário de criar e editar. d = lembrete em edição, ou null para um novo.
+// Os campos de data, grupo, mensagem e imagem só aparecem depois do sql/83.
+function kbFormDiaria(d){
+  const id = d ? d.id : 'nova';
+  const v = campo => escapeHtml((d && d[campo]) || '');
+  const extras = !_kbDiariasCompleto ? '' : `
+      <div class="kd-linha">
+        <label class="kd-rotulo">Data <span>(vazio = todo dia)</span>
+          <input type="date" class="kd-campo" name="data" value="${v('data')}"></label>
+        <label class="kd-rotulo">Grupo
+          <input class="kd-campo" name="grupo" maxlength="40" placeholder="Ex.: Clube" value="${v('grupo')}"></label>
+      </div>
+      <label class="kd-rotulo">Mensagem pronta <span>(para copiar e colar)</span>
+        <textarea class="kd-campo" name="mensagem" rows="5" maxlength="4000">${v('mensagem')}</textarea></label>
+      <label class="kd-rotulo">Imagem <span>(endereço que começa com https://)</span>
+        <input class="kd-campo" name="imagem_url" maxlength="500" value="${v('imagem_url')}"></label>`;
   return `
-    <form class="kd-form" onsubmit="kbDiariaSalvar(event,'${id}')">
+    <form class="kd-form" onsubmit="kbDiariaSalvar(event,'${id}')" onkeydown="if(event.key==='Escape')kbDiariaCancelar()">
       <label class="sr-only" for="kd-campo">Lembrete diário</label>
-      <input id="kd-campo" class="kd-input" maxlength="200" required value="${escapeHtml(titulo)}"
-             placeholder="Ex.: responder o direct do Instagram" onkeydown="if(event.key==='Escape')kbDiariaCancelar()">
+      <input id="kd-campo" class="kd-input" name="titulo" maxlength="200" required value="${v('titulo')}"
+             placeholder="Ex.: responder o direct do Instagram">${extras}
       <div class="kd-form-acoes">
         <button type="button" class="btn btn-ghost btn-sm" onclick="kbDiariaCancelar()">Cancelar</button>
         <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
@@ -331,16 +417,55 @@ function kbDiariaCancelar(){ _kbDiariaEditando = null; kbRedesenharDiarias() }
 
 async function kbDiariaSalvar(e, id){
   e.preventDefault();
-  const titulo = e.target.querySelector('.kd-input').value.trim();
+  const f = e.target;
+  const titulo = f.titulo.value.trim();
   if(!titulo){ showToast('Escreva o lembrete antes de salvar', true); return }
   if(titulo.length>200){ showToast('O lembrete passa de 200 caracteres. Encurte um pouco.', true); return }
+  const dados = {titulo};
+  if(_kbDiariasCompleto){
+    const imagem = f.imagem_url.value.trim();
+    if(imagem && !kbImagemSegura(imagem)){ showToast('O endereço da imagem precisa começar com https://', true); return }
+    // Campo vazio vai como null, para o banco entender "sem data", "sem grupo".
+    dados.data       = f.data.value || null;
+    dados.grupo      = f.grupo.value.trim() || null;
+    dados.mensagem   = f.mensagem.value.trim() || null;
+    dados.imagem_url = imagem || null;
+  }
   const lista = Array.isArray(_kbDiarias) ? _kbDiarias : [];
   const {error} = id==='nova'
-    ? await sb.from('tarefas_diarias').insert({titulo, ordem: lista.reduce((m,d)=>Math.max(m,d.ordem), -1)+1})
-    : await sb.from('tarefas_diarias').update({titulo}).eq('id', id);
+    ? await sb.from('tarefas_diarias').insert({...dados, ordem: lista.reduce((m,d)=>Math.max(m,d.ordem), -1)+1})
+    : await sb.from('tarefas_diarias').update(dados).eq('id', id);
   if(error){ showToast('Não foi possível salvar o lembrete', true); return }
   showToast(id==='nova' ? 'Lembrete adicionado' : 'Lembrete salvo');
   _kbDiariaEditando = null;
+  await kbCarregarDiarias();
+}
+
+// Copia a mensagem pronta para colar no WhatsApp.
+async function kbDiariaCopiar(id){
+  const d = (_kbDiarias||[]).find?.(x=>x.id===id);
+  if(!d || !d.mensagem) return;
+  try{
+    await navigator.clipboard.writeText(d.mensagem);
+  }catch(_){
+    // Navegador sem permissão para a área de transferência: copia pelo jeito antigo.
+    const t = document.createElement('textarea');
+    t.value = d.mensagem; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy'); t.remove();
+    if(!ok){ showToast('Não foi possível copiar. Abra o lembrete e copie o texto.', true); return }
+  }
+  showToast('Mensagem copiada');
+}
+
+// Marca (ou desmarca) que a mensagem do dia já foi enviada.
+async function kbDiariaEnviada(id){
+  const d = (_kbDiarias||[]).find?.(x=>x.id===id);
+  if(!d) return;
+  const enviado_em = d.enviado_em ? null : new Date().toISOString();
+  const {error} = await sb.from('tarefas_diarias').update({enviado_em}).eq('id', id);
+  if(error){ showToast('Não foi possível marcar o envio', true); return }
+  showToast(enviado_em ? 'Marcada como enviada' : 'Voltou para não enviada');
   await kbCarregarDiarias();
 }
 
